@@ -26,7 +26,11 @@ import {
   UpiAppId,
   UserProfile,
 } from '../data/store';
-import { buildWhatsappCodOrderUrl } from '../utils/receipt';
+import {
+  buildWhatsappCodOrderUrl,
+  generateTrackingNumber,
+  resolveTrackingNumber,
+} from '../utils/receipt';
 import {
   buildStandardUpiUrl,
   buildUpiAppDeepLink,
@@ -262,6 +266,7 @@ export function PaymentGatewayModal({
 
       const codOrder: OrderRecord = {
         id: `NO-${code}`,
+        trackingNumber: generateTrackingNumber(code),
         customerUserId: isSignedIn && profile.userId.trim() ? profile.userId.trim() : undefined,
         customerEmail: isSignedIn && profile.email.trim() ? profile.email.trim() : undefined,
         paymentNo: `COD-${code}`,
@@ -367,6 +372,7 @@ export function PaymentGatewayModal({
 
       const completedTxn: OrderRecord = {
         id: orderId,
+        trackingNumber: generateTrackingNumber(code),
         customerUserId: isSignedIn && profile.userId.trim() ? profile.userId.trim() : undefined,
         customerEmail: isSignedIn && profile.email.trim() ? profile.email.trim() : undefined,
         paymentNo,
@@ -588,6 +594,12 @@ export function PaymentGatewayModal({
                   <dd className="tabular-nums font-bold text-[#141A15]">#{codConfirmedOrder.id}</dd>
                 </div>
                 <div className="flex items-center justify-between py-2.5">
+                  <dt className="text-[#5B685C]">{drawerCopy.receiptTrackingNo}</dt>
+                  <dd className="tabular-nums font-bold text-[#143D24]">
+                    {resolveTrackingNumber(codConfirmedOrder)}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between py-2.5">
                   <dt className="text-[#5B685C]">{drawerCopy.receiptPaidVia}</dt>
                   <dd className="font-semibold text-[#141A15]">{codConfirmedOrder.paymentMode}</dd>
                 </div>
@@ -607,7 +619,11 @@ export function PaymentGatewayModal({
 
             <OrderSuccessDispatchCard
               order={codConfirmedOrder}
-              registeredPhone={profile.phone || codConfirmedOrder.customerPhone}
+              registeredPhone={
+                codConfirmedOrder.customerRegisteredPhone ||
+                profile.phone ||
+                codConfirmedOrder.customerPhone
+              }
               lang={lang}
               onTrackOrder={(ord) => {
                 onClose();
@@ -656,6 +672,12 @@ export function PaymentGatewayModal({
 
               <dl className="mt-4 divide-y divide-[#EFF2EA] border-t border-[#EFF2EA] text-xs">
                 <div className="flex items-center justify-between py-2.5">
+                  <dt className="text-[#5B685C]">{drawerCopy.receiptTrackingNo}</dt>
+                  <dd className="tabular-nums font-bold text-[#143D24]">
+                    {resolveTrackingNumber(completedTxnOrder)}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between py-2.5">
                   <dt className="text-[#5B685C]">{t.txnIdLabel}</dt>
                   <dd className="tabular-nums font-bold text-[#141A15]">
                     {completedTxnOrder.paymentNo}
@@ -682,7 +704,11 @@ export function PaymentGatewayModal({
 
             <OrderSuccessDispatchCard
               order={completedTxnOrder}
-              registeredPhone={profile.phone || completedTxnOrder.customerPhone}
+              registeredPhone={
+                completedTxnOrder.customerRegisteredPhone ||
+                profile.phone ||
+                completedTxnOrder.customerPhone
+              }
               lang={lang}
               onTrackOrder={(ord) => {
                 onClose();

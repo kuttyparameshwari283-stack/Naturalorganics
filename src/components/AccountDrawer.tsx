@@ -14,6 +14,7 @@ import {
   Mail,
   MessageCircle,
   Package,
+  PackageSearch,
   Pencil,
   Phone,
   Plus,
@@ -55,13 +56,17 @@ import {
   buildSellerCredentialsMessage,
   buildSellerLoginUrl,
   downloadReceiptPng,
+  resolveOrderRegisteredMobile,
   resolvePayerName,
   resolvePaymentNo,
   resolveReceiptNo,
+  resolveTrackingNumber,
   shareReceiptImageToWhatsapp,
 } from '../utils/receipt';
 import { DeliveryProgressBar } from './DeliveryProgressBar';
+import { OrderStatusDispatchCard } from './OrderStatusDispatchCard';
 import { PaymentReceiptCard } from './PaymentReceiptCard';
+import { UnitWeightPicker } from './UnitWeightPicker';
 
 export interface RegisterPayload {
   userId: string;
@@ -121,6 +126,7 @@ interface AccountDrawerProps {
   profile: UserProfile;
   officerAccounts: UserProfile[];
   sellerAccounts: UserProfile[];
+  customerAccounts?: UserProfile[];
   products: Product[];
   storeOffers?: StoreOfferDetails;
   hasLegacySavedProfile: boolean;
@@ -172,6 +178,7 @@ interface AccountDrawerProps {
   onConfirmOrderPayment?: (orderId: string) => void;
   onUpdateOrderStatus: (orderId: string, nextStatus: OrderStatus) => void;
   onGoToPaymentSection?: () => void;
+  loginToOrderNotice?: boolean;
 }
 
 function normalizeDigits(raw: string): string {
@@ -202,6 +209,7 @@ export function AccountDrawer({
   profile,
   officerAccounts,
   sellerAccounts,
+  customerAccounts = [],
   products,
   storeOffers = DEFAULT_STORE_OFFERS,
   hasLegacySavedProfile,
@@ -240,6 +248,7 @@ export function AccountDrawer({
   onConfirmOrderPayment,
   onUpdateOrderStatus,
   onGoToPaymentSection,
+  loginToOrderNotice = false,
 }: AccountDrawerProps) {
   const t = COPY[lang].account;
 
@@ -356,6 +365,15 @@ export function AccountDrawer({
   >(null);
   const [offerProdSearchQuery, setOfferProdSearchQuery] = useState('');
   const [movedToDeliveryOrderId, setMovedToDeliveryOrderId] = useState<string | null>(null);
+  const [orderSearchQuery, setOrderSearchQuery] = useState('');
+  const [copiedTrackingOrderId, setCopiedTrackingOrderId] = useState<string | null>(null);
+  const [trackingStatusFilter, setTrackingStatusFilter] = useState<'all' | OrderStatus>('all');
+  const [trackingSearchQuery, setTrackingSearchQuery] = useState('');
+  const [statusDispatchTarget, setStatusDispatchTarget] = useState<{
+    orderId: string;
+    status: OrderStatus;
+  } | null>(null);
+  const [paymentSearchQuery, setPaymentSearchQuery] = useState('');
   const [paymentFilter, setPaymentFilter] = useState<'all' | 'paid' | 'pending'>('all');
   const [copiedPaymentField, setCopiedPaymentField] = useState<string | null>(null);
 
@@ -443,6 +461,12 @@ export function AccountDrawer({
       setOfferNotice(null);
       setOfferProdSearchQuery('');
       setMovedToDeliveryOrderId(null);
+      setOrderSearchQuery('');
+      setCopiedTrackingOrderId(null);
+      setTrackingStatusFilter('all');
+      setTrackingSearchQuery('');
+      setStatusDispatchTarget(null);
+      setPaymentSearchQuery('');
       setPaymentFilter('all');
       setCopiedPaymentField(null);
     }
@@ -471,6 +495,12 @@ export function AccountDrawer({
     setOfferNotice(null);
     setOfferProdSearchQuery('');
     setMovedToDeliveryOrderId(null);
+    setOrderSearchQuery('');
+    setCopiedTrackingOrderId(null);
+    setTrackingStatusFilter('all');
+    setTrackingSearchQuery('');
+    setStatusDispatchTarget(null);
+    setPaymentSearchQuery('');
     setCopiedPaymentField(null);
   }, [activeTab]);
 
@@ -1061,6 +1091,26 @@ export function AccountDrawer({
                   <button
                     type="button"
                     role="tab"
+                    aria-selected={activeTab === 'trackingHistory'}
+                    onClick={() => onChangeTab('trackingHistory')}
+                    className={`inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1.5 border-b-2 px-2.5 py-2 text-xs font-semibold whitespace-nowrap transition-colors duration-150 ${
+                      activeTab === 'trackingHistory'
+                        ? 'border-[#1A4D2E] text-[#143D24]'
+                        : 'border-transparent text-[#5B685C] hover:text-[#141A15]'
+                    }`}
+                  >
+                    <PackageSearch className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{t.officer.menuTrackingHistory}</span>
+                    {orderHistory.length > 0 && (
+                      <span className="tabular-nums text-[11px] text-[#5B685C]">
+                        ({orderHistory.length})
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    role="tab"
                     aria-selected={activeTab === 'payments'}
                     onClick={() => onChangeTab('payments')}
                     className={`inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1.5 border-b-2 px-2.5 py-2 text-xs font-semibold whitespace-nowrap transition-colors duration-150 ${
@@ -1280,6 +1330,20 @@ export function AccountDrawer({
                 <div className="flex items-center gap-2 rounded-lg border border-[#DCE2D4] bg-white px-3 py-2 text-xs font-semibold text-[#143D24]">
                   <ShieldCheck className="h-4 w-4 shrink-0 text-[#1A4D2E]" aria-hidden="true" />
                   <span>{t.roleTabs.officer}</span>
+                </div>
+              )}
+
+              {loginToOrderNotice && !isOfficerAuth && (
+                <div
+                  role="status"
+                  className="rounded-lg border border-[#1A4D2E]/30 bg-[#1A4D2E]/8 px-3.5 py-3 text-xs text-[#143D24]"
+                >
+                  <p className="font-semibold">
+                    {COPY[lang].loginFirstToOrder.drawerBannerTitle}
+                  </p>
+                  <p className="mt-1 leading-relaxed text-[#4E5B50]">
+                    {COPY[lang].loginFirstToOrder.drawerBannerSubtitle}
+                  </p>
                 </div>
               )}
 
@@ -2074,16 +2138,28 @@ export function AccountDrawer({
 
               {isOfficer && (
                 <div className="space-y-3">
-                  <button
-                    type="button"
-                    onClick={() => onChangeTab('deliveryHistory')}
-                    className="inline-flex min-h-[42px] w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-[#C6D0BD] bg-white px-4 py-2.5 text-xs font-semibold text-[#143D24] transition-colors hover:border-[#1A4D2E] hover:bg-[#EFF2EA]"
-                  >
-                    <Truck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>
-                      {t.officer.menuDeliveryHistory} ({deliveredOrders.length})
-                    </span>
-                  </button>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => onChangeTab('deliveryHistory')}
+                      className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-[#C6D0BD] bg-white px-3 py-2.5 text-xs font-semibold text-[#143D24] transition-colors hover:border-[#1A4D2E] hover:bg-[#EFF2EA]"
+                    >
+                      <Truck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>
+                        {t.officer.menuDeliveryHistory} ({deliveredOrders.length})
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChangeTab('trackingHistory')}
+                      className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-[#C6D0BD] bg-white px-3 py-2.5 text-xs font-semibold text-[#143D24] transition-colors hover:border-[#1A4D2E] hover:bg-[#EFF2EA]"
+                    >
+                      <PackageSearch className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>
+                        {t.officer.menuTrackingHistory} ({orderHistory.length})
+                      </span>
+                    </button>
+                  </div>
 
                   <div className="grid grid-cols-2 gap-3">
                     <button
@@ -3320,23 +3396,14 @@ export function AccountDrawer({
                           </div>
                         </div>
 
-                        <div>
-                          <label
-                            htmlFor="prod-unit"
-                            className="block text-xs font-semibold text-[#465347]"
-                          >
-                            {t.officer.productUnitLabel}
-                          </label>
-                          <input
-                            id="prod-unit"
-                            type="text"
-                            required
-                            value={prodUnit}
-                            onChange={(e) => setProdUnit(e.target.value)}
-                            placeholder={t.officer.productUnitPlaceholder}
-                            className="mt-1 w-full rounded-lg border border-[#DCE2D4] bg-[#F7F8F4] px-3 py-2 text-sm text-[#141A15] placeholder-[#7A877B] focus:border-[#1A4D2E] focus:bg-white focus:outline-none"
-                          />
-                        </div>
+                        <UnitWeightPicker
+                          id="prod-unit"
+                          lang={lang}
+                          label={t.officer.productUnitLabel}
+                          value={prodUnit}
+                          placeholder={t.officer.productUnitPlaceholder}
+                          onChange={setProdUnit}
+                        />
                       </div>
 
                       <div className="grid grid-cols-2 gap-3">
@@ -4824,7 +4891,9 @@ export function AccountDrawer({
                     : isOfficer
                       ? activeTab === 'deliveryHistory'
                         ? t.officer.menuDeliveryHistory
-                        : t.officer.menuOrders
+                        : activeTab === 'trackingHistory'
+                          ? t.officer.menuTrackingHistory
+                          : t.officer.menuOrders
                       : t.menuBar.history}
                 </span>
               </button>
@@ -4947,12 +5016,33 @@ export function AccountDrawer({
               (o) => (o.paymentStatus ?? 'Paid') !== 'Paid'
             );
             const totalPaidAmount = paidOrders.reduce((sum, o) => sum + o.payableTotal, 0);
-            const filteredPayments =
+            const statusFilteredPayments =
               paymentFilter === 'paid'
                 ? paidOrders
                 : paymentFilter === 'pending'
                   ? pendingPaymentOrders
                   : orderHistory;
+            const cleanedPaySearch = paymentSearchQuery.trim().replace(/^#/, '').toLowerCase();
+            const compactPaySearch = cleanedPaySearch.replace(/[^a-z0-9]/g, '');
+            const filteredPayments = cleanedPaySearch
+              ? statusFilteredPayments.filter((order) => {
+                  const trackingNo = resolveTrackingNumber(order).toLowerCase();
+                  const receiptNo = resolveReceiptNo(order).toLowerCase();
+                  const paymentNo = resolvePaymentNo(order).toLowerCase();
+                  const payerName = resolvePayerName(order).toLowerCase();
+                  return (
+                    trackingNo.includes(cleanedPaySearch) ||
+                    (compactPaySearch.length > 0 &&
+                      trackingNo.replace(/[^a-z0-9]/g, '').includes(compactPaySearch)) ||
+                    order.id.toLowerCase().includes(cleanedPaySearch) ||
+                    receiptNo.includes(cleanedPaySearch) ||
+                    paymentNo.includes(cleanedPaySearch) ||
+                    payerName.includes(cleanedPaySearch) ||
+                    order.customerName.toLowerCase().includes(cleanedPaySearch) ||
+                    order.customerPhone.toLowerCase().includes(cleanedPaySearch)
+                  );
+                })
+              : statusFilteredPayments;
 
             return (
               <div className="flex flex-1 flex-col overflow-y-auto px-5 py-5">
@@ -5175,6 +5265,32 @@ export function AccountDrawer({
                       ))}
                     </div>
 
+                    {orderHistory.length > 0 && (
+                      <div className="relative">
+                        <Search
+                          className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#7A877B]"
+                          aria-hidden="true"
+                        />
+                        <input
+                          type="search"
+                          value={paymentSearchQuery}
+                          onChange={(e) => setPaymentSearchQuery(e.target.value)}
+                          placeholder={t.history.trackSearchPlaceholder}
+                          aria-label={t.history.trackSearchPlaceholder}
+                          className="tabular-nums min-h-[38px] w-full rounded-lg border border-[#DCE2D4] bg-white py-1.5 pr-14 pl-9 text-xs text-[#141A15] placeholder-[#7A877B] focus:border-[#1A4D2E] focus:outline-none"
+                        />
+                        {paymentSearchQuery.trim().length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setPaymentSearchQuery('')}
+                            className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer text-[11px] font-semibold text-[#1A4D2E] hover:underline"
+                          >
+                            {t.history.clearSearchBtn}
+                          </button>
+                        )}
+                      </div>
+                    )}
+
                     {orderHistory.length === 0 ? (
                       <div className="rounded-xl border border-[#DCE2D4] bg-white p-5 text-center">
                         <CreditCard
@@ -5278,6 +5394,14 @@ export function AccountDrawer({
                                 </div>
                                 <div className="col-span-2 flex items-center justify-between border-t border-[#DCE2D4]/70 pt-2">
                                   <dt className="text-[11px] text-[#5B685C]">
+                                    {t.payments.trackingNoLabel}
+                                  </dt>
+                                  <dd className="tabular-nums font-bold text-[#143D24]">
+                                    {resolveTrackingNumber(order)}
+                                  </dd>
+                                </div>
+                                <div className="col-span-2 flex items-center justify-between border-t border-[#DCE2D4]/70 pt-2">
+                                  <dt className="text-[11px] text-[#5B685C]">
                                     {t.payments.orderStatusLabel}
                                   </dt>
                                   <dd className="font-semibold text-[#143D24]">
@@ -5354,6 +5478,395 @@ export function AccountDrawer({
               </div>
             );
           })()
+        ) : isOfficer && activeTab === 'trackingHistory' ? (
+          /* Officer Customer Tracking Number History Tab */
+          (() => {
+            const pendingCount = orderHistory.filter(
+              (o) => (o.orderStatus ?? 'Pending') === 'Pending'
+            ).length;
+            const shippedCount = orderHistory.filter((o) => o.orderStatus === 'Shipped').length;
+            const deliveredCount = deliveredOrders.length;
+
+            const statusFiltered =
+              trackingStatusFilter === 'all'
+                ? orderHistory
+                : orderHistory.filter(
+                    (o) => (o.orderStatus ?? 'Pending') === trackingStatusFilter
+                  );
+
+            const cleanedTrkQuery = trackingSearchQuery.trim().replace(/^#/, '').toLowerCase();
+            const compactTrkQuery = cleanedTrkQuery.replace(/[^a-z0-9]/g, '');
+            const filteredTrackingOrders = cleanedTrkQuery
+              ? statusFiltered.filter((order) => {
+                  const trackingNo = resolveTrackingNumber(order).toLowerCase();
+                  const receiptNo = resolveReceiptNo(order).toLowerCase();
+                  const paymentNo = resolvePaymentNo(order).toLowerCase();
+                  const itemsMatch = order.items.some(
+                    (it) =>
+                      it.nameEn.toLowerCase().includes(cleanedTrkQuery) ||
+                      it.nameTa.toLowerCase().includes(cleanedTrkQuery)
+                  );
+                  return (
+                    trackingNo.includes(cleanedTrkQuery) ||
+                    (compactTrkQuery.length > 0 &&
+                      trackingNo.replace(/[^a-z0-9]/g, '').includes(compactTrkQuery)) ||
+                    order.id.toLowerCase().includes(cleanedTrkQuery) ||
+                    receiptNo.includes(cleanedTrkQuery) ||
+                    paymentNo.includes(cleanedTrkQuery) ||
+                    order.customerName.toLowerCase().includes(cleanedTrkQuery) ||
+                    order.customerPhone.toLowerCase().includes(cleanedTrkQuery) ||
+                    order.customerAddress.toLowerCase().includes(cleanedTrkQuery) ||
+                    itemsMatch
+                  );
+                })
+              : statusFiltered;
+
+            return (
+              <div className="flex flex-1 flex-col overflow-y-auto px-5 py-5">
+                <div className="space-y-4">
+                  <div>
+                    <h3 className="font-display text-base font-semibold text-[#141A15]">
+                      {t.officer.trackingHistoryHeading}
+                    </h3>
+                    <p className="mt-1 text-xs leading-relaxed text-[#4E5B50]">
+                      {t.officer.trackingHistorySubtitle}
+                    </p>
+                  </div>
+
+                  {/* Summary Metrics */}
+                  <div className="grid grid-cols-3 divide-x divide-[#EFF2EA] rounded-xl border border-[#DCE2D4] bg-white p-3.5">
+                    <div className="pr-2">
+                      <p className="text-[11px] font-medium text-[#5B685C]">
+                        {t.officer.trackingTotalLabel}
+                      </p>
+                      <p className="tabular-nums mt-0.5 text-base font-bold text-[#141A15]">
+                        {orderHistory.length}
+                      </p>
+                    </div>
+                    <div className="px-2.5">
+                      <p className="text-[11px] font-medium text-[#5B685C]">
+                        {t.officer.trackingInTransitLabel}
+                      </p>
+                      <p className="tabular-nums mt-0.5 text-base font-bold text-[#B65B12]">
+                        {pendingCount + shippedCount}
+                      </p>
+                    </div>
+                    <div className="pl-2.5">
+                      <p className="text-[11px] font-medium text-[#5B685C]">
+                        {t.officer.statsDelivered}
+                      </p>
+                      <p className="tabular-nums mt-0.5 text-base font-bold text-[#143D24]">
+                        {deliveredCount}
+                      </p>
+                    </div>
+                  </div>
+
+                  {orderHistory.length === 0 ? (
+                    <div className="rounded-xl border border-[#DCE2D4] bg-white p-6 text-center">
+                      <PackageSearch className="mx-auto h-9 w-9 text-[#8E9B8F]" aria-hidden="true" />
+                      <h4 className="mt-3 text-sm font-semibold text-[#141A15]">
+                        {t.officer.trackingEmptyTitle}
+                      </h4>
+                      <p className="mt-1.5 text-xs leading-relaxed text-[#4E5B50]">
+                        {t.officer.trackingEmptyBody}
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      {/* Status Filter Bar */}
+                      <div className="grid grid-cols-4 rounded-lg border border-[#DCE2D4] bg-[#EFF2EA] p-0.5">
+                        {(
+                          [
+                            {
+                              id: 'all',
+                              label: `${t.officer.trackingFilterAll} (${orderHistory.length})`,
+                            },
+                            {
+                              id: 'Pending',
+                              label: `${t.history.statuses.Pending} (${pendingCount})`,
+                            },
+                            {
+                              id: 'Shipped',
+                              label: `${t.history.statuses.Shipped} (${shippedCount})`,
+                            },
+                            {
+                              id: 'Delivered',
+                              label: `${t.history.statuses.Delivered} (${deliveredCount})`,
+                            },
+                          ] as const
+                        ).map((filterTab) => (
+                          <button
+                            key={filterTab.id}
+                            type="button"
+                            onClick={() => setTrackingStatusFilter(filterTab.id)}
+                            className={`min-h-[32px] cursor-pointer truncate rounded-md px-1.5 py-1 text-[11px] font-semibold transition-colors ${
+                              trackingStatusFilter === filterTab.id
+                                ? 'bg-white text-[#143D24] shadow-xs'
+                                : 'text-[#4E5B50] hover:text-[#141A15]'
+                            }`}
+                          >
+                            {filterTab.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* Search Box */}
+                      <div className="relative">
+                        <Search
+                          className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#7A877B]"
+                          aria-hidden="true"
+                        />
+                        <input
+                          type="search"
+                          value={trackingSearchQuery}
+                          onChange={(e) => setTrackingSearchQuery(e.target.value)}
+                          placeholder={t.officer.trackingSearchPlaceholder}
+                          aria-label={t.officer.trackingSearchPlaceholder}
+                          className="tabular-nums min-h-[40px] w-full rounded-lg border border-[#DCE2D4] bg-white py-2 pr-14 pl-9 text-xs text-[#141A15] placeholder-[#7A877B] focus:border-[#1A4D2E] focus:outline-none"
+                        />
+                        {trackingSearchQuery.trim().length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setTrackingSearchQuery('')}
+                            className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer text-[11px] font-semibold text-[#1A4D2E] hover:underline"
+                          >
+                            {t.history.clearSearchBtn}
+                          </button>
+                        )}
+                      </div>
+
+                      {filteredTrackingOrders.length === 0 ? (
+                        <div className="rounded-xl border border-[#DCE2D4] bg-white p-6 text-center">
+                          <Search className="mx-auto h-7 w-7 text-[#8E9B8F]" aria-hidden="true" />
+                          <p className="mt-2.5 text-xs font-semibold text-[#4E5B50]">
+                            {t.officer.trackingNoMatches}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTrackingSearchQuery('');
+                              setTrackingStatusFilter('all');
+                            }}
+                            className="mt-3 inline-flex min-h-[34px] cursor-pointer items-center justify-center rounded-lg border border-[#C6D0BD] bg-[#F7F8F4] px-3 py-1.5 text-xs font-semibold text-[#143D24] hover:border-[#1A4D2E]"
+                          >
+                            {t.history.clearSearchBtn}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          {filteredTrackingOrders.map((order) => {
+                            const status: OrderStatus = order.orderStatus ?? 'Pending';
+                            const trackingNo = resolveTrackingNumber(order);
+                            const isPaid = (order.paymentStatus ?? 'Paid') === 'Paid';
+                            const isGeneratingReceipt = isPaid && order.receiptStatus === 'Generating';
+                            const isReceiptReady = isPaid && !isGeneratingReceipt;
+
+                            return (
+                              <article
+                                key={order.id}
+                                className="rounded-xl border border-[#DCE2D4] bg-white p-4"
+                              >
+                                <div className="flex items-start justify-between gap-3">
+                                  <div className="min-w-0">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="tabular-nums text-sm font-bold text-[#143D24]">
+                                        {trackingNo}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={async () => {
+                                          try {
+                                            await navigator.clipboard.writeText(trackingNo);
+                                            setCopiedTrackingOrderId(order.id);
+                                            window.setTimeout(() => {
+                                              setCopiedTrackingOrderId((prev) =>
+                                                prev === order.id ? null : prev
+                                              );
+                                            }, 2000);
+                                          } catch {
+                                            // Ignore clipboard errors
+                                          }
+                                        }}
+                                        className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#DCE2D4] bg-[#F7F8F4] px-1.5 py-0.5 text-[10px] font-semibold text-[#143D24] transition-colors hover:border-[#1A4D2E]"
+                                      >
+                                        {copiedTrackingOrderId === order.id ? (
+                                          <>
+                                            <Check className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                                            <span>{t.payments.copiedBtn}</span>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <Copy className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                                            <span>{t.payments.copyBtn}</span>
+                                          </>
+                                        )}
+                                      </button>
+                                    </div>
+                                    <p className="tabular-nums mt-0.5 text-xs font-medium text-[#5B685C]">
+                                      {t.history.orderIdLabel} #{order.id} ·{' '}
+                                      {formatOrderDate(order.createdAt, lang)}
+                                    </p>
+                                  </div>
+
+                                  <div className="shrink-0 text-right">
+                                    <p className="tabular-nums text-sm font-bold text-[#141A15]">
+                                      Rs {order.payableTotal}
+                                    </p>
+                                    <p
+                                      className={`mt-0.5 text-[11px] font-semibold ${
+                                        status === 'Delivered'
+                                          ? 'text-[#143D24]'
+                                          : status === 'Shipped'
+                                            ? 'text-[#1A4D2E]'
+                                            : 'text-[#B65B12]'
+                                      }`}
+                                    >
+                                      {t.history.statuses[status]}
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <div className="mt-2.5 rounded-lg bg-[#F7F8F4] px-3 py-2 text-xs text-[#465347]">
+                                  <p className="tabular-nums font-semibold text-[#141A15]">
+                                    {t.officer.customerContactLabel}:{' '}
+                                    {[order.customerName, order.customerPhone]
+                                      .filter((part) => part && part.trim().length > 0)
+                                      .join(' · ')}
+                                  </p>
+                                  {order.customerAddress && (
+                                    <p className="mt-0.5 leading-relaxed text-[#5B685C]">
+                                      {order.customerAddress}
+                                    </p>
+                                  )}
+                                </div>
+
+                                <DeliveryProgressBar
+                                  status={status}
+                                  estimatedDelivery={order.estimatedDelivery}
+                                  lang={lang}
+                                />
+
+                                <div className="mt-3 rounded-lg border border-[#EFF2EA] bg-[#F7F8F4] p-2.5">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <p className="text-[11px] font-semibold text-[#465347]">
+                                      {t.officer.updateStatusLabel}
+                                    </p>
+                                    {status === 'Delivered' && order.deliveredAt && (
+                                      <p className="tabular-nums text-[10px] font-medium text-[#143D24]">
+                                        {t.officer.deliveredAtLabel}:{' '}
+                                        {formatOrderDate(order.deliveredAt, lang)}
+                                      </p>
+                                    )}
+                                  </div>
+                                  <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+                                    {(['Pending', 'Shipped', 'Delivered'] as const).map(
+                                      (nextStatus) => {
+                                        const active = status === nextStatus;
+                                        return (
+                                          <button
+                                            key={nextStatus}
+                                            type="button"
+                                            onClick={() => {
+                                              onUpdateOrderStatus(order.id, nextStatus);
+                                              setStatusDispatchTarget({
+                                                orderId: order.id,
+                                                status: nextStatus,
+                                              });
+                                            }}
+                                            className={`min-h-[32px] cursor-pointer whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
+                                              active
+                                                ? 'bg-[#1A4D2E] text-white'
+                                                : 'border border-[#DCE2D4] bg-white text-[#4E5B50] hover:border-[#1A4D2E] hover:text-[#143D24]'
+                                            }`}
+                                          >
+                                            {t.history.statuses[nextStatus]}
+                                          </button>
+                                        );
+                                      }
+                                    )}
+                                  </div>
+                                </div>
+
+                                <ul className="mt-2.5 space-y-1 text-xs text-[#465347]">
+                                  {order.items.map((item) => (
+                                    <li
+                                      key={`${order.id}-${item.productId}`}
+                                      className="flex items-center justify-between gap-2"
+                                    >
+                                      <span className="truncate">
+                                        {lang === 'ta' ? item.nameTa : item.nameEn} (
+                                        {lang === 'ta' ? item.unitTa : item.unitEn}) ×{' '}
+                                        <span className="tabular-nums font-medium">{item.qty}</span>
+                                      </span>
+                                      <span className="tabular-nums shrink-0 font-medium text-[#141A15]">
+                                        Rs {item.unitPrice * item.qty}
+                                      </span>
+                                    </li>
+                                  ))}
+                                </ul>
+
+                                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#EFF2EA] pt-2.5 text-xs">
+                                  <span className="text-[11px] font-medium text-[#5B685C]">
+                                    {order.paymentMode} ·{' '}
+                                    <span className={isPaid ? 'text-[#143D24]' : 'text-[#9B3B1B]'}>
+                                      {isPaid ? t.payments.statusPaid : t.payments.statusPending}
+                                    </span>
+                                  </span>
+
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setStatusDispatchTarget((prev) =>
+                                          prev?.orderId === order.id
+                                            ? null
+                                            : { orderId: order.id, status }
+                                        )
+                                      }
+                                      className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-lg border border-[#1A4D2E] bg-[#EFF2EA] px-2.5 py-1 text-[11px] font-semibold text-[#143D24] hover:bg-[#1A4D2E] hover:text-white"
+                                    >
+                                      <MessageCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                      <span>{COPY[lang].orderStatusNotify.openDispatchBtn}</span>
+                                    </button>
+
+                                    {isReceiptReady && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setSelectedReceiptOrderId(order.id)}
+                                        className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-lg border border-[#C6D0BD] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#143D24] hover:border-[#1A4D2E] hover:bg-[#EFF2EA]"
+                                      >
+                                        <Receipt className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                        <span>{t.history.viewReceiptBtn}</span>
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {statusDispatchTarget?.orderId === order.id && (
+                                  <div className="mt-3">
+                                    <OrderStatusDispatchCard
+                                      order={order}
+                                      status={statusDispatchTarget.status}
+                                      registeredMobile={resolveOrderRegisteredMobile(
+                                        order,
+                                        customerAccounts
+                                      )}
+                                      lang={lang}
+                                      onDismiss={() => setStatusDispatchTarget(null)}
+                                    />
+                                  </div>
+                                )}
+                              </article>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })()
         ) : (
           /* Order History / Officer Store Orders / Officer Delivery History Tab */
           (() => {
@@ -5363,6 +5876,31 @@ export function AccountDrawer({
                 ? deliveredOrders
                 : activeOrders
               : orderHistory;
+            const cleanedOrderSearch = orderSearchQuery.trim().replace(/^#/, '').toLowerCase();
+            const compactOrderSearch = cleanedOrderSearch.replace(/[^a-z0-9]/g, '');
+            const filteredVisibleOrders = cleanedOrderSearch
+              ? visibleOrders.filter((order) => {
+                  const trackingNo = resolveTrackingNumber(order).toLowerCase();
+                  const receiptNo = resolveReceiptNo(order).toLowerCase();
+                  const paymentNo = resolvePaymentNo(order).toLowerCase();
+                  const itemsMatch = order.items.some(
+                    (it) =>
+                      it.nameEn.toLowerCase().includes(cleanedOrderSearch) ||
+                      it.nameTa.toLowerCase().includes(cleanedOrderSearch)
+                  );
+                  return (
+                    trackingNo.includes(cleanedOrderSearch) ||
+                    (compactOrderSearch.length > 0 &&
+                      trackingNo.replace(/[^a-z0-9]/g, '').includes(compactOrderSearch)) ||
+                    order.id.toLowerCase().includes(cleanedOrderSearch) ||
+                    receiptNo.includes(cleanedOrderSearch) ||
+                    paymentNo.includes(cleanedOrderSearch) ||
+                    order.customerName.toLowerCase().includes(cleanedOrderSearch) ||
+                    order.customerPhone.toLowerCase().includes(cleanedOrderSearch) ||
+                    itemsMatch
+                  );
+                })
+              : visibleOrders;
 
             return (
               <div className="flex flex-1 flex-col overflow-hidden">
@@ -5386,6 +5924,29 @@ export function AccountDrawer({
                     </button>
                   </div>
                 )}
+
+                {statusDispatchTarget &&
+                  !filteredVisibleOrders.some((o) => o.id === statusDispatchTarget.orderId) &&
+                  (() => {
+                    const movedOrder = orderHistory.find(
+                      (o) => o.id === statusDispatchTarget.orderId
+                    );
+                    if (!movedOrder) return null;
+                    return (
+                      <div className="mx-5 mt-3">
+                        <OrderStatusDispatchCard
+                          order={movedOrder}
+                          status={statusDispatchTarget.status}
+                          registeredMobile={resolveOrderRegisteredMobile(
+                            movedOrder,
+                            customerAccounts
+                          )}
+                          lang={lang}
+                          onDismiss={() => setStatusDispatchTarget(null)}
+                        />
+                      </div>
+                    );
+                  })()}
 
                 {visibleOrders.length === 0 ? (
                   <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
@@ -5505,6 +6066,30 @@ export function AccountDrawer({
                       </div>
                     )}
 
+                    <div className="relative">
+                      <Search
+                        className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#7A877B]"
+                        aria-hidden="true"
+                      />
+                      <input
+                        type="search"
+                        value={orderSearchQuery}
+                        onChange={(e) => setOrderSearchQuery(e.target.value)}
+                        placeholder={t.history.trackSearchPlaceholder}
+                        aria-label={t.history.trackSearchPlaceholder}
+                        className="tabular-nums min-h-[40px] w-full rounded-lg border border-[#DCE2D4] bg-white py-2 pr-14 pl-9 text-xs text-[#141A15] placeholder-[#7A877B] focus:border-[#1A4D2E] focus:outline-none"
+                      />
+                      {orderSearchQuery.trim().length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setOrderSearchQuery('')}
+                          className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer text-[11px] font-semibold text-[#1A4D2E] hover:underline"
+                        >
+                          {t.history.clearSearchBtn}
+                        </button>
+                      )}
+                    </div>
+
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-medium text-[#5B685C]">
                         {t.history.paymentLabel}
@@ -5531,8 +6116,23 @@ export function AccountDrawer({
                       </button>
                     </div>
 
-                    {visibleOrders.map((order) => {
+                    {filteredVisibleOrders.length === 0 ? (
+                      <div className="rounded-xl border border-[#DCE2D4] bg-white p-6 text-center">
+                        <Search className="mx-auto h-7 w-7 text-[#8E9B8F]" aria-hidden="true" />
+                        <p className="mt-2.5 text-xs font-semibold text-[#4E5B50]">
+                          {t.history.noMatchingOrders}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setOrderSearchQuery('')}
+                          className="mt-3 inline-flex min-h-[34px] cursor-pointer items-center justify-center rounded-lg border border-[#C6D0BD] bg-[#F7F8F4] px-3 py-1.5 text-xs font-semibold text-[#143D24] hover:border-[#1A4D2E]"
+                        >
+                          {t.history.clearSearchBtn}
+                        </button>
+                      </div>
+                    ) : filteredVisibleOrders.map((order) => {
                   const status: OrderStatus = order.orderStatus ?? 'Pending';
+                  const trackingNo = resolveTrackingNumber(order);
                   const receiptNo = resolveReceiptNo(order);
                   const paymentNo = resolvePaymentNo(order);
                   const payerName = resolvePayerName(order);
@@ -5550,6 +6150,40 @@ export function AccountDrawer({
                           <p className="tabular-nums text-sm font-bold text-[#141A15]">
                             {t.history.orderIdLabel} #{order.id}
                           </p>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            <span className="tabular-nums text-xs font-semibold text-[#143D24]">
+                              {t.history.trackingNoLabel}: {trackingNo}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await navigator.clipboard.writeText(trackingNo);
+                                  setCopiedTrackingOrderId(order.id);
+                                  window.setTimeout(() => {
+                                    setCopiedTrackingOrderId((prev) =>
+                                      prev === order.id ? null : prev
+                                    );
+                                  }, 2000);
+                                } catch {
+                                  // Ignore clipboard errors
+                                }
+                              }}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#DCE2D4] bg-[#F7F8F4] px-1.5 py-0.5 text-[10px] font-semibold text-[#143D24] transition-colors hover:border-[#1A4D2E]"
+                            >
+                              {copiedTrackingOrderId === order.id ? (
+                                <>
+                                  <Check className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                                  <span>{t.payments.copiedBtn}</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                                  <span>{t.payments.copyBtn}</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
                           <p className="mt-0.5 text-xs text-[#5B685C]">
                             {formatOrderDate(order.createdAt, lang)}
                           </p>
@@ -5607,6 +6241,10 @@ export function AccountDrawer({
                                   type="button"
                                   onClick={() => {
                                     onUpdateOrderStatus(order.id, nextStatus);
+                                    setStatusDispatchTarget({
+                                      orderId: order.id,
+                                      status: nextStatus,
+                                    });
                                     if (nextStatus === 'Delivered' && !isDeliveryHistoryTab) {
                                       setMovedToDeliveryOrderId(order.id);
                                       window.setTimeout(() => {
@@ -5703,6 +6341,19 @@ export function AccountDrawer({
                           </button>
                         )}
 
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setStatusDispatchTarget((prev) =>
+                              prev?.orderId === order.id ? null : { orderId: order.id, status }
+                            )
+                          }
+                          className="inline-flex min-h-[38px] shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#1A4D2E] bg-[#EFF2EA] px-2.5 py-1.5 text-xs font-semibold text-[#143D24] transition-colors hover:bg-[#1A4D2E] hover:text-white"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>{COPY[lang].orderStatusNotify.openDispatchBtn}</span>
+                        </button>
+
                         {isReceiptReady ? (
                           <button
                             type="button"
@@ -5740,6 +6391,21 @@ export function AccountDrawer({
                           </button>
                         )}
                       </div>
+
+                      {statusDispatchTarget?.orderId === order.id && (
+                        <div className="mt-3">
+                          <OrderStatusDispatchCard
+                            order={order}
+                            status={statusDispatchTarget.status}
+                            registeredMobile={resolveOrderRegisteredMobile(
+                              order,
+                              customerAccounts
+                            )}
+                            lang={lang}
+                            onDismiss={() => setStatusDispatchTarget(null)}
+                          />
+                        </div>
+                      )}
 
                       {whatsappImageStatus?.orderId === order.id && (
                         <p className="mt-2 rounded-lg border border-[#1A4D2E]/25 bg-[#EFF2EA] px-2.5 py-1.5 text-[11px] leading-relaxed font-medium text-[#143D24]">

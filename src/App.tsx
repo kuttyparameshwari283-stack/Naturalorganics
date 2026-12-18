@@ -19,9 +19,10 @@ import {
 } from './data/store';
 import { hashPassword } from './utils/auth';
 import { doesOrderBelongToCustomer } from './utils/orders';
+import { resolveTrackingNumber } from './utils/receipt';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
-import { CustomerProfileSection } from './components/CustomerProfileSection';
+import { CustomerProfileModal } from './components/CustomerProfileSection';
 import { ProductGrid } from './components/ProductGrid';
 import { PaymentSection } from './components/PaymentSection';
 import { EstateStory } from './components/EstateStory';
@@ -37,10 +38,17 @@ import {
   SendResetOtpResult,
 } from './components/AccountDrawer';
 import { HelpDrawer } from './components/HelpDrawer';
+import { LoginFirstPromptModal } from './components/LoginFirstPromptModal';
 import { OrderConfirmModal } from './components/OrderConfirmModal';
 import { OrderStatusModal } from './components/OrderStatusModal';
 import { SellerLoginPage } from './components/SellerLoginPage';
 import { Footer } from './components/Footer';
+import { OfflineIndicator, PWAInstallAutoPrompt } from './components/PWAInstallPrompt';
+
+interface PendingOrderIntent {
+  intent: 'add' | 'order' | 'checkout';
+  productId?: string;
+}
 
 const PROFILE_STORAGE_KEY = 'natural_organics_profile';
 const ACCOUNTS_STORAGE_KEY = 'natural_organics_accounts';
@@ -97,7 +105,12 @@ export default function App() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
+  const [loginFirstPrompt, setLoginFirstPrompt] = useState<PendingOrderIntent | null>(null);
+  const [pendingOrderIntent, setPendingOrderIntent] = useState<PendingOrderIntent | null>(null);
+  const [showOrderLoginBanner, setShowOrderLoginBanner] = useState(false);
   const [trackedOrder, setTrackedOrder] = useState<OrderRecord | null>(null);
+  const [trackModalOpen, setTrackModalOpen] = useState(false);
+  const [customerProfileOpen, setCustomerProfileOpen] = useState(false);
   const [pendingTrackId, setPendingTrackId] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
     const param = new URLSearchParams(window.location.search).get('trackOrder');
@@ -355,6 +368,10 @@ export default function App() {
               const idSuffix = (o.id ?? '').replace(/[^A-Z0-9]/gi, '').slice(-4) || '0001';
               return {
                 ...(o as OrderRecord),
+                trackingNumber:
+                  o.trackingNumber && o.trackingNumber.trim()
+                    ? o.trackingNumber.trim()
+                    : `TRK-${idSuffix}`,
                 receiptNo: o.receiptNo ?? `RCP-${idSuffix}`,
                 paymentNo: o.paymentNo ?? o.transactionRef ?? `PAY-${idSuffix}`,
                 payerName: o.payerName ?? o.customerName ?? '',
@@ -393,13 +410,67 @@ export default function App() {
     }
   };
 
-  const openAccountAtTab = (tab: AccountTab, preferredRole?: UserRole) => {
+  const openAccountAtTab = (
+    tab: AccountTab,
+    preferredRole?: UserRole,
+    fromOrderPrompt = false
+  ) => {
     if (preferredRole) {
       setAccountInitialRole(preferredRole);
+    }
+    if (!fromOrderPrompt) {
+      setShowOrderLoginBanner(false);
     }
     setHelpOpen(false);
     setAccountTab(tab);
     setAccountOpen(true);
+  };
+
+  const promptLoginFirstForOrder = (nextIntent: PendingOrderIntent) => {
+    setDrawerOpen(false);
+    setHelpOpen(false);
+    setConfirmModalOpen(false);
+    setGatewayOpen(false);
+    setCustomerProfileOpen(false);
+    setLoginFirstPrompt(nextIntent);
+  };
+
+  const resumePendingOrderAfterCustomerLogin = (role: UserRole) => {
+    setShowOrderLoginBanner(false);
+    if (!pendingOrderIntent) return;
+    const queued = pendingOrderIntent;
+    setPendingOrderIntent(null);
+    if (role !== 'customer') return;
+
+    if (queued.intent === 'add' && queued.productId) {
+      const target = products.find((p) => p.id === queued.productId);
+      if (target && target.inStock !== false) {
+        setBag((prev) => ({
+          ...prev,
+          [queued.productId!]: (prev[queued.productId!] ?? 0) + 1,
+        }));
+      }
+      setAccountOpen(false);
+      return;
+    }
+
+    if (queued.intent === 'order' && queued.productId) {
+      const target = products.find((p) => p.id === queued.productId);
+      if (target && target.inStock !== false) {
+        setBag((prev) => {
+          if ((prev[queued.productId!] ?? 0) > 0) return prev;
+          return { ...prev, [queued.productId!]: 1 };
+        });
+        setAccountOpen(false);
+        setConfirmModalOpen(true);
+      }
+      return;
+    }
+
+    if (queued.intent === 'checkout') {
+      setAccountOpen(false);
+      setConfirmModalOpen(true);
+    }
   };
 
   const navigateToSellerLogin = () => {
@@ -509,6 +580,7 @@ export default function App() {
       if (typeof updatedMatched.savedUpiId === 'string') {
         setSavedUpiId(updatedMatched.savedUpiId);
       }
+      resumePendingOrderAfterCustomerLogin(role);
       return null;
     }
 
@@ -539,6 +611,7 @@ export default function App() {
             ? 'history'
             : 'profile'
       );
+      resumePendingOrderAfterCustomerLogin(role);
       return null;
     }
 
@@ -592,6 +665,7 @@ export default function App() {
           ? 'history'
           : 'profile'
     );
+    resumePendingOrderAfterCustomerLogin(payload.role);
     return null;
   };
 
@@ -899,6 +973,7 @@ export default function App() {
     } catch {
       // Ignore
     }
+    resumePendingOrderAfterCustomerLogin(profile.role ?? 'customer');
   };
 
   const handleSaveProfile = async (
@@ -1078,16 +1153,26 @@ export default function App() {
   };
 
   const handleRecordOrder = (order: OrderRecord) => {
+    const resolvedTracking =
+      order.trackingNumber && order.trackingNumber.trim()
+        ? order.trackingNumber.trim()
+        : resolveTrackingNumber(order);
+
     const attributedOrder: OrderRecord = isSignedIn
       ? {
           ...order,
+          trackingNumber: resolvedTracking,
           customerUserId:
             order.customerUserId ?? (profile.userId.trim() ? profile.userId.trim() : undefined),
           customerEmail:
             order.customerEmail ?? (profile.email.trim() ? profile.email.trim() : undefined),
+          customerRegisteredPhone:
+            order.customerRegisteredPhone ??
+            (profile.phone.trim() ? profile.phone.trim() : undefined),
         }
       : {
           ...order,
+          trackingNumber: resolvedTracking,
           guestSessionId: order.guestSessionId ?? guestSessionId,
         };
 
@@ -1178,14 +1263,46 @@ export default function App() {
 
   useEffect(() => {
     if (!pendingTrackId || visibleOrdersForTracking.length === 0) return;
-    const matched = visibleOrdersForTracking.find(
-      (o) => o.id.toLowerCase() === pendingTrackId.toLowerCase()
-    );
+    const normalized = pendingTrackId.trim().replace(/^#/, '').toLowerCase();
+    const compact = normalized.replace(/[^a-z0-9]/g, '');
+    const matched = visibleOrdersForTracking.find((o) => {
+      const trk = resolveTrackingNumber(o).toLowerCase();
+      return (
+        o.id.toLowerCase() === normalized ||
+        trk === normalized ||
+        (compact.length > 0 && trk.replace(/[^a-z0-9]/g, '') === compact)
+      );
+    });
     if (matched) {
       setTrackedOrder(matched);
       setPendingTrackId(null);
     }
   }, [pendingTrackId, visibleOrdersForTracking]);
+
+  const handleTrackCustomerOrderQuery = (rawQuery: string): OrderRecord | null => {
+    const normalized = rawQuery.trim().replace(/^#/, '').toLowerCase();
+    if (!normalized) return null;
+    const compact = normalized.replace(/[^a-z0-9]/g, '');
+    const matched =
+      visibleOrdersForTracking.find((o) => {
+        const trk = resolveTrackingNumber(o).toLowerCase();
+        const orderId = o.id.toLowerCase();
+        const receiptId = (o.receiptNo ?? '').toLowerCase();
+        return (
+          trk === normalized ||
+          orderId === normalized ||
+          receiptId === normalized ||
+          (compact.length > 0 &&
+            (trk.replace(/[^a-z0-9]/g, '') === compact ||
+              orderId.replace(/[^a-z0-9]/g, '') === compact))
+        );
+      }) ?? null;
+    if (matched) {
+      setTrackedOrder(matched);
+      setTrackModalOpen(true);
+    }
+    return matched;
+  };
 
   const handleUpdateOrderStatus = (orderId: string, nextStatus: OrderStatus) => {
     setOrderHistory((prev) => {
@@ -1301,6 +1418,13 @@ export default function App() {
       ? 'ஏற்காடு மலையிலிருந்து புதிய இயற்கை விளைச்சல்.'
       : 'ஏற்காட்டிலிருந்து சுத்தமான இயற்கை தயாரிப்பு.';
 
+    const unitMapTa: Record<string, string> = {
+      '500g': '500 கிராம்',
+      '1kg': '1 கிலோ',
+      '2kg': '2 கிலோ',
+    };
+    const localizedUnitTa = unitMapTa[payload.unitEn.trim().toLowerCase()] ?? payload.unitEn;
+
     const newProduct: Product = {
       id,
       category: payload.category,
@@ -1311,7 +1435,7 @@ export default function App() {
       },
       unit: {
         en: payload.unitEn,
-        ta: payload.unitEn,
+        ta: localizedUnitTa,
       },
       description: {
         en: payload.descriptionEn || defaultDescEn,
@@ -1561,6 +1685,10 @@ export default function App() {
   const handleAdd = (productId: string) => {
     const target = products.find((p) => p.id === productId);
     if (!target || target.inStock === false) return;
+    if (!isSignedIn) {
+      promptLoginFirstForOrder({ intent: 'add', productId });
+      return;
+    }
     setBag((prev) => ({
       ...prev,
       [productId]: (prev[productId] ?? 0) + 1,
@@ -1606,6 +1734,10 @@ export default function App() {
   };
 
   const handleStartOrderConfirm = () => {
+    if (!isSignedIn) {
+      promptLoginFirstForOrder({ intent: 'checkout' });
+      return;
+    }
     setDrawerOpen(false);
     setAccountOpen(false);
     setHelpOpen(false);
@@ -1615,32 +1747,15 @@ export default function App() {
   const handleOrderProductNow = (productId: string) => {
     const target = products.find((p) => p.id === productId);
     if (!target || target.inStock === false) return;
+    if (!isSignedIn) {
+      promptLoginFirstForOrder({ intent: 'order', productId });
+      return;
+    }
     setBag((prev) => {
       if ((prev[productId] ?? 0) > 0) return prev;
       return { ...prev, [productId]: 1 };
     });
     handleStartOrderConfirm();
-  };
-
-  const handleSearchSubmit = () => {
-    const harvestSection = document.getElementById('harvest');
-    if (harvestSection) {
-      harvestSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  };
-
-  const handleSearchChange = (nextValue: string) => {
-    const wasEmpty = searchQuery.trim().length === 0;
-    setSearchQuery(nextValue);
-    if (
-      wasEmpty &&
-      nextValue.trim().length > 0 &&
-      typeof window !== 'undefined' &&
-      window.innerWidth >= 768 &&
-      window.scrollY < 320
-    ) {
-      handleSearchSubmit();
-    }
   };
 
   const officerAccounts = useMemo(
@@ -1653,6 +1768,11 @@ export default function App() {
     [accounts]
   );
 
+  const customerAccounts = useMemo(
+    () => accounts.filter((acc) => (acc.role ?? 'customer') === 'customer'),
+    [accounts]
+  );
+
   if (pageView === 'seller-login' && (!isSignedIn || isSeller)) {
     return (
       <>
@@ -1661,6 +1781,7 @@ export default function App() {
           isSignedIn={isSignedIn}
           profile={profile}
           sellerAccounts={sellerAccounts}
+          customerAccounts={customerAccounts}
           products={products}
           orderHistory={orderHistory}
           onChangeLang={handleChangeLang}
@@ -1703,6 +1824,9 @@ export default function App() {
             openAccountAtTab('payments', isSignedIn ? profile.role : 'customer');
           }}
         />
+
+        <PWAInstallAutoPrompt lang={lang} />
+        <OfflineIndicator lang={lang} />
       </>
     );
   }
@@ -1734,9 +1858,6 @@ export default function App() {
         isSeller={isSeller}
         userName={profile.name}
         userId={profile.userId}
-        searchQuery={searchQuery}
-        onSearchChange={handleSearchChange}
-        onSearchSubmit={handleSearchSubmit}
         onChangeLang={handleChangeLang}
         onGoHome={handleGoHome}
         onOpenMyOrders={() =>
@@ -1760,6 +1881,11 @@ export default function App() {
           openAccountAtTab(isOfficer ? 'history' : 'profile', isSignedIn ? profile.role : 'officer')
         }
         onOpenSellerLogin={navigateToSellerLogin}
+        onOpenCustomerProfile={() => setCustomerProfileOpen(true)}
+        onOpenTrackStatus={() => {
+          setTrackedOrder((prev) => prev ?? visibleOrdersForTracking[0] ?? null);
+          setTrackModalOpen(true);
+        }}
         onOpenBag={() => {
           setStartInPaymentMode(false);
           setInitialPaymentMode(
@@ -1774,19 +1900,6 @@ export default function App() {
       <main>
         <Hero lang={lang} storeOffers={storeOffers} />
 
-        {!isOfficer && !isSeller && (
-          <CustomerProfileSection
-            lang={lang}
-            isCustomerSignedIn={isSignedIn && (profile.role ?? 'customer') === 'customer'}
-            profile={profile}
-            orderCount={customerOrders.length}
-            onOpenProfile={() => openAccountAtTab('profile', 'customer')}
-            onOpenSettings={() => openAccountAtTab('settings', 'customer')}
-            onOpenOrders={() => openAccountAtTab('history', 'customer')}
-            onOpenPayments={() => openAccountAtTab('payments', 'customer')}
-          />
-        )}
-
         <ProductGrid
           lang={lang}
           products={products}
@@ -1795,7 +1908,7 @@ export default function App() {
           bagCount={bagCount}
           bagTotal={bagTotal}
           searchQuery={searchQuery}
-          onSearchChange={handleSearchChange}
+          onSearchChange={setSearchQuery}
           onAdd={handleAdd}
           onUpdateQty={handleUpdateQty}
           onOrderNow={handleOrderProductNow}
@@ -1813,12 +1926,20 @@ export default function App() {
             onSavePaymentPreference={handleSavePaymentPreference}
             onOpenOrderCheckout={handleStartOrderConfirm}
             onOpenPaymentReceipt={(mode, otherType) => {
+              if (!isSignedIn) {
+                promptLoginFirstForOrder({ intent: 'checkout' });
+                return;
+              }
               setInitialPaymentMode(mode);
               setInitialOtherPaymentType(otherType ?? 'paytm');
               setStartInPaymentMode(true);
               setDrawerOpen(true);
             }}
             onOpenGateway={(channel, upiApp) => {
+              if (!isSignedIn) {
+                promptLoginFirstForOrder({ intent: 'checkout' });
+                return;
+              }
               setGatewayChannel(channel);
               setGatewayUpiApp(upiApp ?? 'gpay');
               setGatewayPrefill(null);
@@ -1902,6 +2023,29 @@ export default function App() {
           setGatewayOpen(true);
         }}
         onTrackOrder={(order) => setTrackedOrder(order)}
+        onRequireLogin={() => promptLoginFirstForOrder({ intent: 'checkout' })}
+      />
+
+      <LoginFirstPromptModal
+        open={Boolean(loginFirstPrompt)}
+        lang={lang}
+        product={
+          loginFirstPrompt?.productId
+            ? products.find((p) => p.id === loginFirstPrompt.productId) ?? null
+            : null
+        }
+        onGoToLogin={() => {
+          const savedIntent = loginFirstPrompt;
+          setLoginFirstPrompt(null);
+          if (savedIntent) {
+            setPendingOrderIntent(savedIntent);
+            setShowOrderLoginBanner(true);
+          }
+          openAccountAtTab('profile', 'customer', true);
+        }}
+        onCancel={() => {
+          setLoginFirstPrompt(null);
+        }}
       />
 
       <OrderConfirmModal
@@ -1963,11 +2107,17 @@ export default function App() {
         profile={profile}
         officerAccounts={officerAccounts}
         sellerAccounts={sellerAccounts}
+        customerAccounts={customerAccounts}
         products={products}
         storeOffers={storeOffers}
         hasLegacySavedProfile={hasLegacySavedProfile}
         orderHistory={isOfficer ? orderHistory : customerOrders}
-        onClose={() => setAccountOpen(false)}
+        loginToOrderNotice={showOrderLoginBanner}
+        onClose={() => {
+          setAccountOpen(false);
+          setShowOrderLoginBanner(false);
+          setPendingOrderIntent(null);
+        }}
         onChangeTab={setAccountTab}
         onSignInCredentials={handleSignInCredentials}
         onRegisterAccount={handleRegisterAccount}
@@ -2019,6 +2169,7 @@ export default function App() {
       />
 
       <OrderStatusModal
+        open={trackModalOpen || Boolean(trackedOrder)}
         order={
           trackedOrder
             ? visibleOrdersForTracking.find((o) => o.id === trackedOrder.id) ??
@@ -2031,9 +2182,17 @@ export default function App() {
                 : null)
             : null
         }
+        recentOrders={visibleOrdersForTracking}
         lang={lang}
+        registeredPhone={isSignedIn && profile.phone.trim() ? profile.phone.trim() : undefined}
+        onTrackOrderByQuery={handleTrackCustomerOrderQuery}
+        onSelectOrder={(order) => {
+          setTrackedOrder(order);
+          setTrackModalOpen(true);
+        }}
         onClose={() => {
           setTrackedOrder(null);
+          setTrackModalOpen(false);
           if (typeof window !== 'undefined') {
             const url = new URL(window.location.href);
             if (url.searchParams.has('trackOrder')) {
@@ -2046,6 +2205,22 @@ export default function App() {
           openAccountAtTab('history', isSignedIn ? profile.role : 'customer')
         }
       />
+
+      <CustomerProfileModal
+        open={customerProfileOpen && !isOfficer && !isSeller}
+        lang={lang}
+        isCustomerSignedIn={isSignedIn && (profile.role ?? 'customer') === 'customer'}
+        profile={profile}
+        orderCount={customerOrders.length}
+        onClose={() => setCustomerProfileOpen(false)}
+        onOpenProfile={() => openAccountAtTab('profile', 'customer')}
+        onOpenSettings={() => openAccountAtTab('settings', 'customer')}
+        onOpenOrders={() => openAccountAtTab('history', 'customer')}
+        onOpenPayments={() => openAccountAtTab('payments', 'customer')}
+      />
+
+      <PWAInstallAutoPrompt lang={lang} />
+      <OfflineIndicator lang={lang} />
     </div>
   );
 }

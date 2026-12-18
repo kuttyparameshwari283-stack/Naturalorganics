@@ -40,6 +40,8 @@ import {
   buildFormattedReceiptText,
   buildWhatsappCodOrderUrl,
   downloadReceiptPng,
+  generateTrackingNumber,
+  resolveTrackingNumber,
   shareReceiptImageToWhatsapp,
 } from '../utils/receipt';
 import {
@@ -78,6 +80,7 @@ interface CartDrawerProps {
     upiApp?: 'gpay' | 'phonepe' | 'paytm' | 'bhim';
   }) => void;
   onTrackOrder?: (order: OrderRecord) => void;
+  onRequireLogin?: () => void;
 }
 
 const QR_STORAGE_KEY = 'natural_organics_gpay_qr';
@@ -104,6 +107,7 @@ export function CartDrawer({
   onConsumeExternalReceipt,
   onOpenGateway,
   onTrackOrder,
+  onRequireLogin,
 }: CartDrawerProps) {
   const t = COPY[lang].drawer;
   const pCopy = COPY[lang].payment;
@@ -331,6 +335,10 @@ export function CartDrawer({
   };
 
   const goToPaymentStep = () => {
+    if (!isSignedIn && onRequireLogin) {
+      onRequireLogin();
+      return;
+    }
     if (!customerName.trim() || !customerPhone.trim() || !customerAddress.trim()) {
       setDeliveryError(t.deliveryRequiredError);
       setStep('order');
@@ -351,6 +359,10 @@ export function CartDrawer({
   const isDirectPayment = items.length === 0 && startInPaymentMode;
 
   const handleMarkPaidAndShowReceipt = () => {
+    if (!isSignedIn && onRequireLogin) {
+      onRequireLogin();
+      return;
+    }
     if (txnVerifyingStep > 0) return;
     if (items.length === 0 && !isDirectPayment) return;
 
@@ -427,6 +439,7 @@ export function CartDrawer({
       const completedTimeIso = new Date().toISOString();
       const record: OrderRecord = {
         id: orderId,
+        trackingNumber: generateTrackingNumber(code),
         customerUserId: isSignedIn && profile.userId.trim() ? profile.userId.trim() : undefined,
         customerEmail: isSignedIn && profile.email.trim() ? profile.email.trim() : undefined,
         receiptNo,
@@ -513,6 +526,7 @@ export function CartDrawer({
 
     const codRecord: OrderRecord = {
       id: orderId,
+      trackingNumber: generateTrackingNumber(code),
       customerUserId: isSignedIn && profile.userId.trim() ? profile.userId.trim() : undefined,
       customerEmail: isSignedIn && profile.email.trim() ? profile.email.trim() : undefined,
       paymentNo: `COD-${code}`,
@@ -669,6 +683,12 @@ export function CartDrawer({
                       </dd>
                     </div>
                     <div className="flex items-center justify-between py-2.5">
+                      <dt className="text-[#5B685C]">{t.receiptTrackingNo}</dt>
+                      <dd className="tabular-nums font-bold text-[#143D24]">
+                        {resolveTrackingNumber(confirmedOrder)}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between py-2.5">
                       <dt className="text-[#5B685C]">{t.receiptPaidVia}</dt>
                       <dd className="font-semibold text-[#141A15]">
                         {confirmedOrder.paymentMode}
@@ -690,7 +710,11 @@ export function CartDrawer({
 
                 <OrderSuccessDispatchCard
                   order={confirmedOrder}
-                  registeredPhone={profile.phone || confirmedOrder.customerPhone}
+                  registeredPhone={
+                    confirmedOrder.customerRegisteredPhone ||
+                    profile.phone ||
+                    confirmedOrder.customerPhone
+                  }
                   lang={lang}
                   onTrackOrder={(ord) => {
                     onClearBag();
@@ -769,6 +793,12 @@ export function CartDrawer({
 
                   <dl className="mt-4 divide-y divide-[#EFF2EA] border-t border-[#EFF2EA] text-xs">
                     <div className="flex items-center justify-between py-2">
+                      <dt className="text-[#5B685C]">{t.receiptTrackingNo}</dt>
+                      <dd className="tabular-nums font-bold text-[#143D24]">
+                        {resolveTrackingNumber(confirmedOrder)}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between py-2">
                       <dt className="text-[#5B685C]">{t.receiptPaymentNoLabel}</dt>
                       <dd className="tabular-nums font-bold text-[#141A15]">
                         {confirmedOrder.paymentNo}
@@ -791,7 +821,11 @@ export function CartDrawer({
 
                 <OrderSuccessDispatchCard
                   order={confirmedOrder}
-                  registeredPhone={profile.phone || confirmedOrder.customerPhone}
+                  registeredPhone={
+                    confirmedOrder.customerRegisteredPhone ||
+                    profile.phone ||
+                    confirmedOrder.customerPhone
+                  }
                   lang={lang}
                   onTrackOrder={(ord) => {
                     onClearBag();
@@ -911,7 +945,11 @@ export function CartDrawer({
 
                 <OrderSuccessDispatchCard
                   order={confirmedOrder}
-                  registeredPhone={profile.phone || confirmedOrder.customerPhone}
+                  registeredPhone={
+                    confirmedOrder.customerRegisteredPhone ||
+                    profile.phone ||
+                    confirmedOrder.customerPhone
+                  }
                   lang={lang}
                   onTrackOrder={(ord) => {
                     onClearBag();
@@ -1345,6 +1383,10 @@ export function CartDrawer({
                       <button
                         type="button"
                         onClick={() => {
+                          if (!isSignedIn && onRequireLogin) {
+                            onRequireLogin();
+                            return;
+                          }
                           const resolvedChannel: GatewayChannel =
                             paymentMethod === 'others' && otherPaymentType === 'bank'
                               ? 'netbanking'

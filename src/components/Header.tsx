@@ -1,15 +1,13 @@
-import { FormEvent } from 'react';
 import {
   HelpCircle,
   Home,
   Package,
-  Search,
+  PackageSearch,
   Settings,
   ShieldCheck,
   ShoppingBag,
   Store,
   User,
-  X,
 } from 'lucide-react';
 import { COPY, Language, STORE_INFO } from '../data/store';
 
@@ -22,9 +20,6 @@ interface HeaderProps {
   isSeller?: boolean;
   userName?: string;
   userId?: string;
-  searchQuery: string;
-  onSearchChange: (value: string) => void;
-  onSearchSubmit: () => void;
   onChangeLang: (lang: Language) => void;
   onGoHome: () => void;
   onOpenMyOrders: () => void;
@@ -34,6 +29,8 @@ interface HeaderProps {
   onOpenCustomerLogin: () => void;
   onOpenOfficerLogin: () => void;
   onOpenSellerLogin: () => void;
+  onOpenCustomerProfile: () => void;
+  onOpenTrackStatus: () => void;
   onOpenBag: () => void;
 }
 
@@ -46,9 +43,6 @@ export function Header({
   isSeller = false,
   userName,
   userId,
-  searchQuery,
-  onSearchChange,
-  onSearchSubmit,
   onChangeLang,
   onGoHome,
   onOpenMyOrders,
@@ -58,15 +52,12 @@ export function Header({
   onOpenCustomerLogin,
   onOpenOfficerLogin,
   onOpenSellerLogin,
+  onOpenCustomerProfile,
+  onOpenTrackStatus,
   onOpenBag,
 }: HeaderProps) {
   const t = COPY[lang];
   const roleCopy = t.account.roleTabs;
-
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    onSearchSubmit();
-  };
 
   return (
     <header className="relative z-30 border-b border-[#DCE2D4] bg-[#F7F8F4]/95 backdrop-blur-sm md:sticky md:top-0">
@@ -87,7 +78,7 @@ export function Header({
                       ? onOpenSellerLogin
                       : isOfficer
                         ? onOpenOfficerLogin
-                        : onOpenCustomerLogin
+                        : onOpenCustomerProfile
                   }
                   className="inline-flex min-h-[30px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border border-[#DCE2D4] bg-white px-2.5 py-1 text-xs font-semibold text-[#143D24] transition-colors duration-150 hover:border-[#1A4D2E] hover:bg-[#EFF2EA]"
                 >
@@ -96,14 +87,14 @@ export function Header({
                   ) : isOfficer ? (
                     <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#1A4D2E]" aria-hidden="true" />
                   ) : (
-                    <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <User className="h-3.5 w-3.5 shrink-0 text-[#1A4D2E]" aria-hidden="true" />
                   )}
                   <span className="max-w-[230px] truncate">
                     {isSeller
                       ? `${t.nav.sellerLogin}: ${userName}${userId ? ` (${userId})` : ''}`
                       : isOfficer
                         ? `${t.nav.officer}: ${userName}${userId ? ` (${userId})` : ''}`
-                        : userName}
+                        : `${t.nav.customerProfile}: ${userName}`}
                   </span>
                 </button>
               </>
@@ -132,6 +123,14 @@ export function Header({
                 >
                   <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#1A4D2E]" aria-hidden="true" />
                   <span>{roleCopy.officer}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenCustomerProfile}
+                  className="inline-flex min-h-[30px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border border-[#1A4D2E]/35 bg-white px-2.5 py-1 text-xs font-semibold text-[#143D24] transition-colors duration-150 hover:border-[#1A4D2E] hover:bg-[#EFF2EA]"
+                >
+                  <User className="h-3.5 w-3.5 shrink-0 text-[#1A4D2E]" aria-hidden="true" />
+                  <span>{t.nav.customerProfile}</span>
                 </button>
               </>
             )}
@@ -164,6 +163,15 @@ export function Header({
                 தமிழ்
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={onOpenTrackStatus}
+              className="inline-flex min-h-[30px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border border-[#1A4D2E]/35 bg-[#1A4D2E] px-2.5 py-1 text-xs font-semibold text-white transition-colors duration-150 hover:bg-[#143D24]"
+            >
+              <PackageSearch className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{t.nav.trackStatus}</span>
+            </button>
           </div>
         </div>
       </div>
@@ -182,31 +190,6 @@ export function Header({
         </a>
 
         <div className="flex shrink-0 items-center gap-3">
-          <form onSubmit={handleSubmit} className="relative hidden w-56 md:block lg:w-72">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#7A877B]"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              aria-label={t.catalog.searchLabel}
-              placeholder={t.catalog.searchPlaceholder}
-              className="min-h-[38px] w-full rounded-lg border border-[#DCE2D4] bg-white py-1.5 pr-8 pl-9 text-xs text-[#141A15] placeholder-[#7A877B] transition-colors focus:border-[#1A4D2E] focus:outline-none"
-            />
-            {searchQuery.length > 0 && (
-              <button
-                type="button"
-                onClick={() => onSearchChange('')}
-                aria-label={t.catalog.clearSearchLabel}
-                className="absolute top-1/2 right-1.5 flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-[#5B685C] hover:bg-[#EFF2EA] hover:text-[#141A15]"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            )}
-          </form>
-
           <button
             type="button"
             onClick={onOpenBag}
@@ -252,14 +235,16 @@ export function Header({
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={onOpenProfile}
-              className="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center gap-1.5 border-b-2 border-transparent px-2.5 py-2 text-xs font-semibold whitespace-nowrap text-[#465347] transition-colors duration-150 hover:border-[#C6D0BD] hover:text-[#143D24] sm:text-[13px]"
-            >
-              <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{t.nav.profile}</span>
-            </button>
+            {(isOfficer || isSeller) && (
+              <button
+                type="button"
+                onClick={onOpenProfile}
+                className="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center gap-1.5 border-b-2 border-transparent px-2.5 py-2 text-xs font-semibold whitespace-nowrap text-[#465347] transition-colors duration-150 hover:border-[#C6D0BD] hover:text-[#143D24] sm:text-[13px]"
+              >
+                <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{t.nav.profile}</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -309,34 +294,6 @@ export function Header({
             </a>
           </div>
         </nav>
-      </div>
-
-      {/* Compact search row for mobile so search stays visible at the top */}
-      <div className="border-t border-[#DCE2D4]/80 px-4 py-2 sm:px-6 md:hidden">
-        <form onSubmit={handleSubmit} className="relative mx-auto max-w-[1200px]">
-          <Search
-            className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#7A877B]"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            aria-label={t.catalog.searchLabel}
-            placeholder={t.catalog.searchPlaceholder}
-            className="min-h-[38px] w-full rounded-lg border border-[#DCE2D4] bg-white py-1.5 pr-9 pl-10 text-sm text-[#141A15] placeholder-[#7A877B] transition-colors focus:border-[#1A4D2E] focus:outline-none"
-          />
-          {searchQuery.length > 0 && (
-            <button
-              type="button"
-              onClick={() => onSearchChange('')}
-              aria-label={t.catalog.clearSearchLabel}
-              className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-[#5B685C] hover:bg-[#EFF2EA] hover:text-[#141A15]"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          )}
-        </form>
       </div>
     </header>
   );

@@ -5,6 +5,7 @@ import {
   resolvePayerName,
   resolvePaymentNo,
   resolveReceiptNo,
+  resolveTrackingNumber,
 } from '../utils/receipt';
 
 interface PaymentReceiptCardProps {
@@ -17,6 +18,7 @@ export function PaymentReceiptCard({ order, lang, storeOffers }: PaymentReceiptC
   const t = COPY[lang].drawer;
   const receiptNo = resolveReceiptNo(order);
   const paymentNo = resolvePaymentNo(order);
+  const trackingNo = resolveTrackingNumber(order);
   const payerName = resolvePayerName(order);
   const payerPhone = (order.payerPhone && order.payerPhone.trim()) || order.customerPhone;
   const paidDate = formatReceiptDate(order.paidAt || order.createdAt, lang);
@@ -60,6 +62,11 @@ export function PaymentReceiptCard({ order, lang, storeOffers }: PaymentReceiptC
         <div className="flex items-center justify-between gap-3 py-2">
           <dt className="text-[#5B685C]">{t.receiptOrderId}</dt>
           <dd className="tabular-nums font-semibold text-[#141A15]">#{order.id}</dd>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 py-2">
+          <dt className="text-[#5B685C]">{t.receiptTrackingNo}</dt>
+          <dd className="tabular-nums font-bold text-[#143D24]">{trackingNo}</dd>
         </div>
 
         <div className="flex items-center justify-between gap-3 py-2">

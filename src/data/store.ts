@@ -23,6 +23,7 @@ export type AccountTab =
   | 'settings'
   | 'history'
   | 'deliveryHistory'
+  | 'trackingHistory'
   | 'payments'
   | 'officers'
   | 'sellers'
@@ -128,8 +129,10 @@ export type ReceiptStatus = 'Generating' | 'Generated';
 
 export interface OrderRecord {
   id: string;
+  trackingNumber?: string;
   customerUserId?: string;
   customerEmail?: string;
+  customerRegisteredPhone?: string;
   guestSessionId?: string;
   receiptNo?: string;
   paymentNo?: string;
@@ -299,6 +302,8 @@ export const COPY = {
       sellerLogin: 'Seller Login',
       signIn: 'Sign In',
       orderBag: 'Order Bag',
+      trackStatus: 'Track Status',
+      customerProfile: 'Customer Profile',
     },
     hero: {
       kicker: 'Yercaud, Salem · 100% Pure Hill Produce',
@@ -342,6 +347,11 @@ export const COPY = {
       noResultsTitle: 'No matching harvest found',
       noResultsBody: 'Try searching another name or category, or reset your filters.',
       resetFiltersBtn: 'Show All Harvest',
+      searchResultsForLabel: 'Results for',
+      crossCategoryHint: 'Showing matches across all categories.',
+      searchListTitle: 'Product List',
+      viewListBtn: 'List',
+      viewGridBtn: 'Grid',
     },
     payment: {
       eyebrow: 'COD · Google Pay · PhonePe · Others',
@@ -628,6 +638,7 @@ export const COPY = {
       receiptNoLabel: 'Receipt No',
       receiptPaymentNoLabel: 'Payment No',
       receiptOrderId: 'Order ID',
+      receiptTrackingNo: 'Tracking Number',
       receiptDateLabel: 'Payment Date',
       receiptPayerName: 'Payed Name',
       receiptPayerPhone: 'Payed Mobile',
@@ -677,6 +688,7 @@ export const COPY = {
         registerBtn: 'Create Officer Account',
         menuOrders: 'Store Orders',
         menuDeliveryHistory: 'Delivery History',
+        menuTrackingHistory: 'Tracking History',
         menuProducts: 'Products',
         menuOffers: 'Offers',
         menuOfficers: 'Officers',
@@ -841,6 +853,18 @@ export const COPY = {
         clearActiveOrdersBtn: 'Clear Active Orders',
         clearDeliveredHistoryBtn: 'Clear Delivery History',
         deliveredAtLabel: 'Delivered on',
+        trackingHistoryHeading: 'Customer Tracking Number History',
+        trackingHistorySubtitle:
+          'View, search, copy, and manage live tracking numbers for all customer orders.',
+        trackingFilterAll: 'All',
+        trackingSearchPlaceholder:
+          'Search tracking no (TRK-...), customer name, phone, or order ID...',
+        trackingEmptyTitle: 'No customer tracking history yet',
+        trackingEmptyBody:
+          'Every customer order generates a unique Tracking Number that will appear here.',
+        trackingNoMatches: 'No customer tracking records match your filter.',
+        trackingTotalLabel: 'Tracked Orders',
+        trackingInTransitLabel: 'Active / Shipped',
       },
       profileTitle: 'Account',
       menuBar: {
@@ -907,6 +931,7 @@ export const COPY = {
         noMatchingFilter: 'No transactions match the selected payment filter.',
         paymentNoLabel: 'Payment No',
         receiptNoLabel: 'Receipt No',
+        trackingNoLabel: 'Tracking No',
         orderLabel: 'Order',
         payerLabel: 'Payer',
         modeLabel: 'Payment Mode',
@@ -945,6 +970,10 @@ export const COPY = {
         paymentPendingStatus: 'Payment Pending · Receipt Locked Until Paid',
         receiptGenerating: 'Payment Completed · Generating Receipt',
         receiptReady: 'Receipt Generated',
+        trackingNoLabel: 'Tracking No',
+        trackSearchPlaceholder: 'Search by tracking no (TRK-...), order ID, or item...',
+        noMatchingOrders: 'No orders match your search.',
+        clearSearchBtn: 'Clear',
       },
       signedInLabel: 'Signed in on this device',
       quickContinue: 'Continue with saved profile',
@@ -1074,20 +1103,41 @@ export const COPY = {
       secondsUnit: 's',
       cancelBtn: 'Cancel',
     },
+    loginFirstToOrder: {
+      eyebrow: 'Customer Login Required',
+      title: 'Please Login First, Then Order',
+      message:
+        'You need to login first, then order. Please go to the Customer Login page to sign in or create your account.',
+      selectedItemLabel: 'Selected Product',
+      goToLoginBtn: 'Go to Login Page',
+      cancelBtn: 'Cancel',
+      drawerBannerTitle: 'Login First to Complete Your Order',
+      drawerBannerSubtitle:
+        'Please sign in or create a Customer account below. Once logged in, your order will continue automatically.',
+    },
     orderSuccess: {
       companyBadge: 'Official Order Confirmation',
       headline: 'You have successfully placed your order!',
       bodyPrefix: 'From',
       orderNumberLabel: 'Order Number',
-      registeredPhoneLabel: 'Dispatched to Registered Number',
+      trackingNumberLabel: 'Tracking Number',
+      copyTrackingBtn: 'Copy',
+      copiedTrackingBtn: 'Copied',
+      registeredPhoneLabel: 'Registered Mobile Number',
+      givenPhoneLabel: 'Given Phone Number',
+      deliveryAddressLabel: 'Delivery Address',
+      shippingDeliveryLabel: 'Shipping & Delivery Status',
       notProvidedPhone: 'Order Contact Number',
-      messagePreviewLabel: 'Message & Product Status Tracking Link',
+      messageTypeLabel: 'Message Type (Order / Shipping / Delivery)',
+      messagePreviewLabel: 'Message Preview (Tracking No, Address & Phone Included)',
       trackingLinkLabel: 'Order & Product Status Link',
-      sendWhatsappBtn: 'Send Confirmation & Link to Number (WhatsApp)',
+      sendWhatsappBtn: 'Send Message to Registered Number (WhatsApp)',
       sendSmsBtn: 'Send SMS',
       trackOrderBtn: 'View Order & Product Status',
-      copyLinkBtn: 'Copy Tracking Link',
-      copiedLinkBtn: 'Link Copied',
+      copyLinkBtn: 'Copy Message & Link',
+      copiedLinkBtn: 'Copied',
+      copyMsgBtn: 'Copy Message',
+      copiedMsgBtn: 'Copied',
       trackerModalTitle: 'Order & Product Status',
       trackerOrderedItems: 'Ordered Products',
       trackerDeliveryTitle: 'Delivery & Address Details',
@@ -1096,6 +1146,25 @@ export const COPY = {
       trackerTotalLabel: 'Total Amount',
       trackerCloseBtn: 'Close',
       trackerHistoryBtn: 'Open Full Order History',
+    },
+    orderStatusNotify: {
+      title: 'Send Status to Registered Mobile',
+      subtitle: 'Dispatch live Order, Shipping, or Delivery updates with Tracking Number.',
+      registeredMobileLabel: 'Registered Mobile',
+      otherMobileLabel: 'Other Mobile',
+      customPhonePlaceholder: 'Enter 10-digit mobile number',
+      targetMobileLabel: 'Send Status To',
+      sendWhatsappBtn: 'Send Status on WhatsApp',
+      sendSmsBtn: 'Send Status SMS',
+      copyMsgBtn: 'Copy Status',
+      copiedMsgBtn: 'Copied',
+      dismissBtn: 'Dismiss',
+      openDispatchBtn: 'Send Status to Mobile',
+      stageLabels: {
+        Pending: 'Order Placed (Pending)',
+        Shipped: 'Shipped / Dispatched',
+        Delivered: 'Delivered',
+      },
     },
     customerProfileSection: {
       eyebrow: 'Customer Profile',
@@ -1116,6 +1185,16 @@ export const COPY = {
       viewOrdersBtn: 'My Orders',
       viewPaymentsBtn: 'Payment History',
       viewFullProfileBtn: 'View Profile',
+      closeBtn: 'Close',
+      trackOrderTitle: 'Track Your Order',
+      trackOrderSubtitle:
+        'Enter your Tracking Number (e.g. TRK-482917) or Order ID (e.g. NO-1234) to check live delivery status.',
+      trackSearchPlaceholder: 'Enter Tracking No (TRK-...) or Order ID',
+      trackSearchBtn: 'Track Order',
+      trackNotFound:
+        'No matching order found in your orders. Check the Tracking Number or Order ID and try again.',
+      trackEmptyInput: 'Please enter a Tracking Number or Order ID.',
+      recentTrackingLabel: 'Your Tracking Numbers',
     },
     sellerPage: {
       topNavStorefront: 'Storefront',
@@ -1163,6 +1242,7 @@ export const COPY = {
       workspaceTabs: {
         products: 'Store Products',
         orders: 'Orders & Delivery',
+        customers: 'Customer Orders List',
         profile: 'Seller Profile',
       },
       workspaceOverview: {
@@ -1175,6 +1255,28 @@ export const COPY = {
         active: 'Active Orders',
         delivered: 'Delivered History',
       },
+      customerListHeading: 'Customer Orders, Tracking & Amount Details',
+      customerListSubtitle:
+        'Complete list showing every customer name, ordered items, tracking number, and full payment amount breakdown.',
+      customerListSearchPlaceholder: 'Search customer name, tracking no, order ID, or phone...',
+      customerListStats: {
+        totalCustomers: 'Customers',
+        totalOrders: 'Total Orders',
+        totalAmount: 'Total Amount',
+        paidCollected: 'Paid Amount',
+        codPending: 'Pending Amount',
+      },
+      customerListCols: {
+        customerName: 'Customer Name & Contact',
+        orderDetails: 'Order Details',
+        trackingNumber: 'Tracking Number',
+        amountDetails: 'Amount Details',
+        statusAction: 'Status & Mobile Alert',
+      },
+      originalAmountLabel: 'Original',
+      savingsAmountLabel: 'Savings',
+      payableAmountLabel: 'Total Payable',
+      registeredMobileNote: 'Reg Mobile',
       profileSavedNotice: 'Seller profile updated successfully.',
       saveSellerProfileBtn: 'Save Seller Profile',
     },
@@ -1206,6 +1308,8 @@ export const COPY = {
       sellerLogin: 'விற்பனையாளர் உள்நுழைவு',
       signIn: 'உள்நுழை',
       orderBag: 'ஆர்டர் கூடை',
+      trackStatus: 'டிராக்கிங் நிலை',
+      customerProfile: 'வாடிக்கையாளர் சுயவிவரம்',
     },
     hero: {
       kicker: 'ஏற்காடு, சேலம் · 100% இயற்கை விவசாயப் பொருட்கள்',
@@ -1249,6 +1353,11 @@ export const COPY = {
       noResultsTitle: 'பொருத்தமான பொருட்கள் இல்லை',
       noResultsBody: 'வேறு பெயர் அல்லது வகையைத் தேடவும் அல்லது வடிப்பான்களை மீட்டமைக்கவும்.',
       resetFiltersBtn: 'அனைத்து பொருட்களையும் காட்டு',
+      searchResultsForLabel: 'தேடல் முடிவுகள்',
+      crossCategoryHint: 'அனைத்து வகைகளிலிருந்தும் பொருந்தும் பொருட்கள் காட்டப்படுகின்றன.',
+      searchListTitle: 'பொருட்கள் பட்டியல்',
+      viewListBtn: 'பட்டியல்',
+      viewGridBtn: 'கட்டம்',
     },
     payment: {
       eyebrow: 'COD · Google Pay · PhonePe · பிற ஆப்கள்',
@@ -1533,6 +1642,7 @@ export const COPY = {
       receiptNoLabel: 'ரசீது எண்',
       receiptPaymentNoLabel: 'பேமெண்ட் எண்',
       receiptOrderId: 'ஆர்டர் எண்',
+      receiptTrackingNo: 'டிராக்கிங் எண்',
       receiptDateLabel: 'கட்டண தேதி',
       receiptPayerName: 'பணம் செலுத்தியவர்',
       receiptPayerPhone: 'அனுப்பிய எண்',
@@ -1582,6 +1692,7 @@ export const COPY = {
         registerBtn: 'அதிகாரி கணக்கு உருவாக்கு',
         menuOrders: 'ஸ்டோர் ஆர்டர்கள்',
         menuDeliveryHistory: 'டெலிவரி வரலாறு',
+        menuTrackingHistory: 'டிராக்கிங் வரலாறு',
         menuProducts: 'பொருட்கள்',
         menuOffers: 'சலுகைகள்',
         menuOfficers: 'அதிகாரிகள்',
@@ -1747,6 +1858,18 @@ export const COPY = {
         clearActiveOrdersBtn: 'செயலில் உள்ள ஆர்டர்களை நீக்கு',
         clearDeliveredHistoryBtn: 'டெலிவரி வரலாற்றை நீக்கு',
         deliveredAtLabel: 'டெலிவரி தேதி',
+        trackingHistoryHeading: 'வாடிக்கையாளர் டிராக்கிங் எண் வரலாறு',
+        trackingHistorySubtitle:
+          'அனைத்து வாடிக்கையாளர் ஆர்டர்களின் டிராக்கிங் எண்கள், முகவரி மற்றும் டெலிவரி நிலையை இங்கே தேடிப் பார்க்கலாம்.',
+        trackingFilterAll: 'அனைத்தும்',
+        trackingSearchPlaceholder:
+          'டிராக்கிங் எண் (TRK-...), வாடிக்கையாளர் பெயர், மொபைல் அல்லது ஆர்டர் எண்...',
+        trackingEmptyTitle: 'இதுவரை டிராக்கிங் வரலாறு இல்லை',
+        trackingEmptyBody:
+          'வாடிக்கையாளர்கள் ஆர்டர் செய்யும்போது உருவாகும் டிராக்கிங் எண்கள் இங்கே பதிவாகும்.',
+        trackingNoMatches: 'தேர்ந்தெடுத்த நிலை அல்லது தேடலுக்கு பொருந்தும் டிராக்கிங் எண்கள் இல்லை.',
+        trackingTotalLabel: 'மொத்த டிராக்கிங்',
+        trackingInTransitLabel: 'நிலுவை / அனுப்பியவை',
       },
       profileTitle: 'கணக்கு',
       menuBar: {
@@ -1813,6 +1936,7 @@ export const COPY = {
         noMatchingFilter: 'தேர்ந்தெடுத்த நிலையில் கட்டணப் பரிவர்த்தனைகள் இல்லை.',
         paymentNoLabel: 'கட்டண எண்',
         receiptNoLabel: 'ரசீது எண்',
+        trackingNoLabel: 'டிராக்கிங் எண்',
         orderLabel: 'ஆர்டர்',
         payerLabel: 'செலுத்தியவர்',
         modeLabel: 'செலுத்திய முறை',
@@ -1851,6 +1975,10 @@ export const COPY = {
         paymentPendingStatus: 'பணம் நிலுவையில் · செலுத்திய பிறகு ரசீது உருவாகும்',
         receiptGenerating: 'கட்டணம் முடிந்தது · ரசீது உருவாகிறது',
         receiptReady: 'ரசீது தயார்',
+        trackingNoLabel: 'டிராக்கிங் எண்',
+        trackSearchPlaceholder: 'டிராக்கிங் எண் (TRK-...), ஆர்டர் எண் அல்லது பொருளால் தேடு...',
+        noMatchingOrders: 'உங்கள் தேடலுக்கு பொருந்தும் ஆர்டர்கள் இல்லை.',
+        clearSearchBtn: 'நீக்கு',
       },
       signedInLabel: 'இந்த சாதனத்தில் உள்நுழைந்துள்ளது',
       quickContinue: 'சேமித்த சுயவிவரத்துடன் தொடரவும்',
@@ -1980,20 +2108,41 @@ export const COPY = {
       secondsUnit: 'வினாடி',
       cancelBtn: 'ரத்து செய்',
     },
+    loginFirstToOrder: {
+      eyebrow: 'வாடிக்கையாளர் உள்நுழைவு தேவை',
+      title: 'முதலில் உள்நுழையவும், பிறகு ஆர்டர் செய்யவும்',
+      message:
+        'நீங்கள் முதலில் உள்நுழைய வேண்டும், பிறகு ஆர்டர் செய்யவும். உள்நுழைய அல்லது புதிய கணக்கு தொடங்க வாடிக்கையாளர் உள்நுழைவு பக்கத்திற்குச் செல்லவும்.',
+      selectedItemLabel: 'தேர்வு செய்த பொருள்',
+      goToLoginBtn: 'உள்நுழைவு பக்கத்திற்குச் செல்',
+      cancelBtn: 'ரத்து செய்',
+      drawerBannerTitle: 'ஆர்டரைத் தொடர முதலில் உள்நுழையவும்',
+      drawerBannerSubtitle:
+        'கீழே உள்நுழையவும் அல்லது புதிய வாடிக்கையாளர் கணக்கை உருவாக்கவும். உள்நுழைந்ததும் உங்கள் ஆர்டர் தானாகத் தொடரும்.',
+    },
     orderSuccess: {
       companyBadge: 'நிறுவனத்தின் அதிகாரப்பூர்வ ஆர்டர் உறுதி செய்தி',
       headline: 'நீங்கள் வெற்றிகரமாக ஆர்டர் செய்து விட்டீர்கள்!',
       bodyPrefix: 'நிறுவனம்',
       orderNumberLabel: 'ஆர்டர் எண்',
-      registeredPhoneLabel: 'பதிவு செய்த எண்ணிற்கு அனுப்பப்பட்டது',
+      trackingNumberLabel: 'டிராக்கிங் எண்',
+      copyTrackingBtn: 'நகலெடு',
+      copiedTrackingBtn: 'நகலெடுக்கப்பட்டது',
+      registeredPhoneLabel: 'பதிவு செய்த மொபைல் எண்',
+      givenPhoneLabel: 'கொடுத்த தொலைபேசி எண்',
+      deliveryAddressLabel: 'டெலிவரி முகவரி',
+      shippingDeliveryLabel: 'அனுப்புதல் & டெலிவரி நிலை',
       notProvidedPhone: 'ஆர்டர் தொடர்பு எண்',
-      messagePreviewLabel: 'ஆர்டர் எண் & பொருட்கள் நிலை இணைப்புச் செய்தி',
+      messageTypeLabel: 'செய்தி வகை (ஆர்டர் / அனுப்புதல் / டெலிவரி)',
+      messagePreviewLabel: 'செய்தி மாதிரி (டிராக்கிங் எண், முகவரி & எண்)',
       trackingLinkLabel: 'பொருட்கள் நிலையைப் பார்க்கும் இணைப்பு',
       sendWhatsappBtn: 'பதிவு எண்ணிற்கு WhatsApp செய்தி அனுப்பு',
       sendSmsBtn: 'SMS அனுப்பு',
       trackOrderBtn: 'பொருட்கள் நிலையைப் பார்க்க',
-      copyLinkBtn: 'இணைப்பை நகலெடு',
+      copyLinkBtn: 'செய்தியை நகலெடு',
       copiedLinkBtn: 'நகலெடுக்கப்பட்டது',
+      copyMsgBtn: 'செய்தியை நகலெடு',
+      copiedMsgBtn: 'நகலெடுக்கப்பட்டது',
       trackerModalTitle: 'ஆர்டர் & பொருட்கள் நிலை',
       trackerOrderedItems: 'ஆர்டர் செய்த பொருட்கள்',
       trackerDeliveryTitle: 'டெலிவரி முகவரி விவரம்',
@@ -2002,6 +2151,25 @@ export const COPY = {
       trackerTotalLabel: 'மொத்தத் தொகை',
       trackerCloseBtn: 'மூடு',
       trackerHistoryBtn: 'முழு ஆர்டர் வரலாற்றைப் பார்க்க',
+    },
+    orderStatusNotify: {
+      title: 'பதிவு செய்த மொபைலுக்கு நிலை அனுப்பு',
+      subtitle: 'ஆர்டர், அனுப்புதல் (Shipping) அல்லது டெலிவரி நிலையை டிராக்கிங் எண்ணுடன் அனுப்பவும்.',
+      registeredMobileLabel: 'பதிவு செய்த மொபைல்',
+      otherMobileLabel: 'வேறு மொபைல்',
+      customPhonePlaceholder: '10 இலக்க மொபைல் எண்ணை உள்ளிடவும்',
+      targetMobileLabel: 'அனுப்ப வேண்டிய எண்',
+      sendWhatsappBtn: 'WhatsApp-ல் நிலை அனுப்பு',
+      sendSmsBtn: 'SMS அனுப்பு',
+      copyMsgBtn: 'செய்தியை நகலெடு',
+      copiedMsgBtn: 'நகலெடுக்கப்பட்டது',
+      dismissBtn: 'மூடு',
+      openDispatchBtn: 'மொபைலுக்கு நிலை அனுப்பு',
+      stageLabels: {
+        Pending: 'ஆர்டர் பதிவு (Pending)',
+        Shipped: 'அனுப்பப்பட்டது (Shipped)',
+        Delivered: 'டெலிவரி முடிந்தது (Delivered)',
+      },
     },
     customerProfileSection: {
       eyebrow: 'வாடிக்கையாளர் சுயவிவரம்',
@@ -2022,6 +2190,16 @@ export const COPY = {
       viewOrdersBtn: 'என் ஆர்டர்கள்',
       viewPaymentsBtn: 'பேமெண்ட் வரலாறு',
       viewFullProfileBtn: 'சுயவிவரம் பார்க்க',
+      closeBtn: 'மூடு',
+      trackOrderTitle: 'உங்கள் ஆர்டரைத் தேடுங்கள் (Track Order)',
+      trackOrderSubtitle:
+        'உங்கள் டிராக்கிங் எண் (எ.கா. TRK-482917) அல்லது ஆர்டர் எண்ணை (எ.கா. NO-1234) உள்ளிட்டு நேரடி டெலிவரி நிலையைப் பார்க்கவும்.',
+      trackSearchPlaceholder: 'டிராக்கிங் எண் (TRK-...) அல்லது ஆர்டர் எண்',
+      trackSearchBtn: 'ஆர்டர் தேடு',
+      trackNotFound:
+        'உங்கள் ஆர்டர்களில் பொருந்தும் ஆர்டர் கிடைக்கவில்லை. டிராக்கிங் எண் அல்லது ஆர்டர் எண்ணைச் சரிபார்க்கவும்.',
+      trackEmptyInput: 'தேடுவதற்கு டிராக்கிங் எண் அல்லது ஆர்டர் எண்ணை உள்ளிடவும்.',
+      recentTrackingLabel: 'உங்கள் டிராக்கிங் எண்கள்',
     },
     sellerPage: {
       topNavStorefront: 'முகப்பு கடை',
@@ -2069,6 +2247,7 @@ export const COPY = {
       workspaceTabs: {
         products: 'கடை பொருட்கள்',
         orders: 'ஆர்டர்கள் & டெலிவரி',
+        customers: 'வாடிக்கையாளர் பட்டியல்',
         profile: 'விற்பனையாளர் சுயவிவரம்',
       },
       workspaceOverview: {
@@ -2081,6 +2260,28 @@ export const COPY = {
         active: 'செயலில் உள்ளவை',
         delivered: 'டெலிவரி வரலாறு',
       },
+      customerListHeading: 'வாடிக்கையாளர் பெயர், ஆர்டர், டிராக்கிங் & தொகை விவரங்கள்',
+      customerListSubtitle:
+        'அனைத்து வாடிக்கையாளர்களின் பெயர், ஆர்டர் செய்த பொருட்கள், டிராக்கிங் எண் மற்றும் முழுத் தொகை விவரங்களின் பட்டியல்.',
+      customerListSearchPlaceholder: 'வாடிக்கையாளர் பெயர், டிராக்கிங் எண், ஆர்டர் எண் தேடுக...',
+      customerListStats: {
+        totalCustomers: 'வாடிக்கையாளர்கள்',
+        totalOrders: 'மொத்த ஆர்டர்கள்',
+        totalAmount: 'மொத்தத் தொகை',
+        paidCollected: 'செலுத்திய தொகை',
+        codPending: 'நிலுவைத் தொகை',
+      },
+      customerListCols: {
+        customerName: 'வாடிக்கையாளர் பெயர் & எண்',
+        orderDetails: 'ஆர்டர் விவரங்கள்',
+        trackingNumber: 'டிராக்கிங் எண்',
+        amountDetails: 'தொகை விவரங்கள்',
+        statusAction: 'நிலை & செய்தி',
+      },
+      originalAmountLabel: 'அசல் தொகை',
+      savingsAmountLabel: 'சேமிப்பு',
+      payableAmountLabel: 'மொத்தத் தொகை',
+      registeredMobileNote: 'பதிவு மொபைல்',
       profileSavedNotice: 'விற்பனையாளர் சுயவிவரம் வெற்றிகரமாக புதுப்பிக்கப்பட்டது.',
       saveSellerProfileBtn: 'விற்பனையாளர் விவரம் சேமி',
     },
@@ -2097,3 +2298,27 @@ export const COPY = {
     },
   },
 } as const;
+
+export function matchesProductSearch(product: Product, rawQuery: string): boolean {
+  const normalized = rawQuery.trim().toLowerCase();
+  if (!normalized) return true;
+  const terms = normalized.split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return true;
+
+  const searchableText = [
+    product.name.en,
+    product.name.ta,
+    product.category,
+    product.categoryLabel.en,
+    product.categoryLabel.ta,
+    product.description.en,
+    product.description.ta,
+    product.unit.en,
+    product.unit.ta,
+    String(product.newPrice),
+  ]
+    .join(' ')
+    .toLowerCase();
+
+  return terms.every((term) => searchableText.includes(term));
+}

@@ -1,4 +1,4 @@
-import { Language, OrderRecord, STORE_INFO } from '../data/store';
+import { COPY, Language, OrderRecord, OrderStatus, STORE_INFO, UserProfile } from '../data/store';
 
 export function resolveReceiptNo(order: OrderRecord): string {
   if (order.receiptNo && order.receiptNo.trim()) return order.receiptNo;
@@ -15,6 +15,25 @@ export function resolvePaymentNo(order: OrderRecord): string {
 
 export function resolvePayerName(order: OrderRecord): string {
   return (order.payerName && order.payerName.trim()) || order.customerName;
+}
+
+export function generateTrackingNumber(seedCode?: string): string {
+  const cleanSeed = (seedCode ?? '')
+    .replace(/[^A-Z0-9]/gi, '')
+    .toUpperCase()
+    .slice(0, 4);
+  const base =
+    cleanSeed.length === 4 ? cleanSeed : String(Math.floor(1000 + Math.random() * 9000));
+  const suffix = String(Math.floor(10 + Math.random() * 90));
+  return `TRK-${base}${suffix}`;
+}
+
+export function resolveTrackingNumber(order: OrderRecord): string {
+  if (order.trackingNumber && order.trackingNumber.trim()) {
+    return order.trackingNumber.trim();
+  }
+  const suffix = order.id.replace(/[^A-Z0-9]/gi, '').slice(-4) || '0001';
+  return `TRK-${suffix}`;
 }
 
 export function formatReceiptDate(iso: string | undefined, lang: Language): string {
@@ -35,6 +54,7 @@ export function formatReceiptDate(iso: string | undefined, lang: Language): stri
 export function buildFormattedReceiptText(order: OrderRecord): string {
   const receiptNo = resolveReceiptNo(order);
   const paymentNo = resolvePaymentNo(order);
+  const trackingNo = resolveTrackingNumber(order);
   const payerName = resolvePayerName(order);
   const payerPhone = (order.payerPhone && order.payerPhone.trim()) || order.customerPhone;
   const paidDate = formatReceiptDate(order.paidAt || order.createdAt, 'en');
@@ -51,6 +71,7 @@ export function buildFormattedReceiptText(order: OrderRecord): string {
     `Receipt No: ${receiptNo}`,
     `Payment No: ${paymentNo}`,
     `Order ID: #${order.id}`,
+    `Tracking No: ${trackingNo}`,
     `Payment Date: ${paidDate}`,
     '',
     `Payed Name: ${payerName}`,
@@ -86,6 +107,7 @@ export function buildWhatsappReceiptUrl(order: OrderRecord): string {
 
 export function buildCodOrderWhatsappText(order: OrderRecord): string {
   const orderDate = formatReceiptDate(order.createdAt, 'en');
+  const trackingNo = resolveTrackingNumber(order);
   const lines = order.items.map(
     (item) => `- ${item.nameEn} (${item.unitEn}) x ${item.qty} = Rs ${item.unitPrice * item.qty}`
   );
@@ -93,6 +115,7 @@ export function buildCodOrderWhatsappText(order: OrderRecord): string {
   return [
     `*${STORE_INFO.brandName} — NEW COD ORDER*`,
     `Order ID: #${order.id}`,
+    `Tracking No: ${trackingNo}`,
     `Order Date: ${orderDate}`,
     `Payment Mode: Cash on Delivery (COD)`,
     `Payment Status: Cash Payable on Delivery`,
@@ -135,7 +158,8 @@ export function buildOrderTrackingUrl(orderId: string): string {
 export function buildCustomerOrderConfirmationMessage(
   order: OrderRecord,
   trackingUrl: string,
-  lang: Language
+  lang: Language,
+  registeredMobile?: string
 ): string {
   const itemsText = order.items
     .map(
@@ -144,34 +168,60 @@ export function buildCustomerOrderConfirmationMessage(
     )
     .join('\n');
 
+  const trackingNo = resolveTrackingNumber(order);
+  const givenPhone = (order.customerPhone && order.customerPhone.trim()) || STORE_INFO.phoneDisplay;
+  const regPhone = (registeredMobile && registeredMobile.trim()) || order.customerRegisteredPhone?.trim() || givenPhone;
+  const addressText = (order.customerAddress && order.customerAddress.trim()) || STORE_INFO.location[lang];
+  const estDelivery = formatReceiptDate(order.estimatedDelivery, lang);
+
   if (lang === 'ta') {
+    const phoneLines =
+      regPhone !== givenPhone
+        ? [`பதிவு செய்த மொபைல்: ${regPhone}`, `கொடுத்த தொலைபேசி எண்: ${givenPhone}`]
+        : [`கொடுத்த / பதிவு செய்த மொபைல் எண்: ${givenPhone}`];
+
     return [
       `*${STORE_INFO.brandName}* (${STORE_INFO.location.ta})`,
       '',
-      'நீங்கள் வெற்றிகரமாக ஆர்டர் செய்து விட்டீர்கள்!',
+      'உங்கள் பொருட்கள் / ஆர்டர் உறுதி செய்யப்பட்டது! விரைவில் உங்களை வந்தடையும் — தொடர்ந்து கண்காணிக்கவும்!',
       `ஆர்டர் எண்: #${order.id}`,
+      `டிராக்கிங் எண்: ${trackingNo}`,
+      `அனுப்புதல் & டெலிவரி நிலை: ${COPY.ta.account.history.statuses[order.orderStatus]} (எதிர்பார்க்கப்படும் டெலிவரி: ${estDelivery})`,
       `கட்டண முறை: ${order.paymentMode}`,
       `மொத்தத் தொகை: Rs ${order.payableTotal}`,
       '',
-      'தேர்வு செய்த பொருட்கள்:',
+      'ஆர்டர் செய்த பொருட்கள்:',
       itemsText,
       '',
-      `உங்கள் ஆர்டர் மற்றும் பொருட்கள் நிலையைப் பார்க்க: ${trackingUrl}`,
+      `டெலிவரி முகவரி: ${addressText}`,
+      ...phoneLines,
+      '',
+      `நேரடி அனுப்புதல் & டெலிவரி நிலையைப் பார்க்க: ${trackingUrl}`,
     ].join('\n');
   }
+
+  const phoneLines =
+    regPhone !== givenPhone
+      ? [`Registered Mobile: ${regPhone}`, `Given Phone Number: ${givenPhone}`]
+      : [`Given / Registered Mobile: ${givenPhone}`];
 
   return [
     `*${STORE_INFO.brandName}* (${STORE_INFO.location.en})`,
     '',
-    'You have successfully placed your order!',
+    'Your items / products are ordered and confirmed! You will reach soon — keep going!',
     `Order Number: #${order.id}`,
+    `Tracking Number: ${trackingNo}`,
+    `Shipping & Delivery Status: ${COPY.en.account.history.statuses[order.orderStatus]} (Est. Delivery: ${estDelivery})`,
     `Payment Mode: ${order.paymentMode}`,
     `Total Amount: Rs ${order.payableTotal}`,
     '',
-    'Ordered Items:',
+    'Ordered Items / Products:',
     itemsText,
     '',
-    `Track Order & Product Status: ${trackingUrl}`,
+    `Delivery Address: ${addressText}`,
+    ...phoneLines,
+    '',
+    `Track Live Shipping & Delivery Status: ${trackingUrl}`,
   ].join('\n');
 }
 
@@ -192,6 +242,133 @@ export function buildCustomerSmsNotifyUrl(
 ): string {
   const digits = normalizeIndianPhoneDigits(registeredPhone) || registeredPhone.replace(/\D/g, '');
   return `sms:${digits}?body=${encodeURIComponent(message)}`;
+}
+
+export function resolveOrderRegisteredMobile(
+  order: OrderRecord,
+  customerAccounts?: UserProfile[]
+): string {
+  if (customerAccounts && customerAccounts.length > 0) {
+    const matchedAccount = customerAccounts.find((acc) => {
+      if ((acc.role ?? 'customer') !== 'customer') return false;
+      if (
+        order.customerUserId &&
+        acc.userId &&
+        acc.userId.trim().toLowerCase() === order.customerUserId.trim().toLowerCase()
+      ) {
+        return true;
+      }
+      if (
+        order.customerEmail &&
+        acc.email &&
+        acc.email.trim().toLowerCase() === order.customerEmail.trim().toLowerCase()
+      ) {
+        return true;
+      }
+      return false;
+    });
+    if (matchedAccount?.phone?.trim()) {
+      return matchedAccount.phone.trim();
+    }
+  }
+  return (
+    order.customerRegisteredPhone?.trim() ||
+    order.customerPhone?.trim() ||
+    order.payerPhone?.trim() ||
+    STORE_INFO.phoneDisplay
+  );
+}
+
+export function buildOrderStatusNotificationMessage(
+  order: OrderRecord,
+  status: OrderStatus,
+  trackingUrl: string,
+  lang: Language,
+  registeredMobile?: string
+): string {
+  const trackingNo = resolveTrackingNumber(order);
+  const givenPhone = (order.customerPhone && order.customerPhone.trim()) || STORE_INFO.phoneDisplay;
+  const regPhone = (registeredMobile && registeredMobile.trim()) || order.customerRegisteredPhone?.trim() || givenPhone;
+  const addressText = (order.customerAddress && order.customerAddress.trim()) || STORE_INFO.location[lang];
+  const itemsText = order.items
+    .map(
+      (item) =>
+        `• ${lang === 'ta' ? item.nameTa : item.nameEn} (${lang === 'ta' ? item.unitTa : item.unitEn}) × ${item.qty}`
+    )
+    .join('\n');
+
+  if (lang === 'ta') {
+    const headlineByStatus: Record<OrderStatus, string> = {
+      Pending:
+        'உங்கள் பொருட்கள் / ஆர்டர் உறுதி செய்யப்பட்டது! விரைவில் உங்களை வந்தடையும் — தொடர்ந்து கண்காணிக்கவும்!',
+      Shipped:
+        'உங்கள் ஆர்டர் செய்த பொருட்கள் அனுப்பப்பட்டுவிட்டன (Shipped)! விரைவில் உங்களை வந்தடையும் — தொடர்ந்து கண்காணிக்கவும்!',
+      Delivered:
+        'உங்கள் ஆர்டர் செய்த பொருட்கள் வெற்றிகரமாக டெலிவரி செய்யப்பட்டது (Delivered)! நன்றி.',
+    };
+    const dateLine =
+      status === 'Delivered' && order.deliveredAt
+        ? `டெலிவரி தேதி: ${formatReceiptDate(order.deliveredAt, 'ta')}`
+        : `எதிர்பார்க்கப்படும் டெலிவரி: ${formatReceiptDate(order.estimatedDelivery, 'ta')}`;
+    const phoneLines =
+      regPhone !== givenPhone
+        ? [`பதிவு செய்த மொபைல்: ${regPhone}`, `கொடுத்த தொலைபேசி எண்: ${givenPhone}`]
+        : [`கொடுத்த / பதிவு செய்த மொபைல் எண்: ${givenPhone}`];
+
+    return [
+      `*${STORE_INFO.brandName}* (${STORE_INFO.location.ta})`,
+      '',
+      headlineByStatus[status],
+      `ஆர்டர் எண்: #${order.id}`,
+      `டிராக்கிங் எண்: ${trackingNo}`,
+      `அனுப்புதல் & டெலிவரி நிலை: ${COPY.ta.account.history.statuses[status]}`,
+      dateLine,
+      `மொத்தத் தொகை: Rs ${order.payableTotal} (${order.paymentMode})`,
+      '',
+      'ஆர்டர் செய்த பொருட்கள்:',
+      itemsText,
+      '',
+      `டெலிவரி முகவரி: ${addressText}`,
+      ...phoneLines,
+      '',
+      `நேரடி நிலை பார்க்க: ${trackingUrl}`,
+    ].join('\n');
+  }
+
+  const headlineByStatus: Record<OrderStatus, string> = {
+    Pending:
+      'Your items / products are ordered and confirmed! You will reach soon — keep going!',
+    Shipped:
+      'Your ordered items / products are shipped and on the way! You will reach soon — keep going!',
+    Delivered: `Your ordered items / products have been delivered! Thank you for choosing ${STORE_INFO.brandName}.`,
+  };
+  const dateLine =
+    status === 'Delivered' && order.deliveredAt
+      ? `Delivered On: ${formatReceiptDate(order.deliveredAt, 'en')}`
+      : `Est. Delivery: ${formatReceiptDate(order.estimatedDelivery, 'en')}`;
+  const phoneLines =
+    regPhone !== givenPhone
+      ? [`Registered Mobile: ${regPhone}`, `Given Phone Number: ${givenPhone}`]
+      : [`Given / Registered Mobile: ${givenPhone}`];
+
+  return [
+    `*${STORE_INFO.brandName}* (${STORE_INFO.location.en})`,
+    '',
+    headlineByStatus[status],
+    `Order Number: #${order.id}`,
+    `Tracking Number: ${trackingNo}`,
+    `Shipping & Delivery Status: ${COPY.en.account.history.statuses[status]}`,
+    dateLine,
+    `Total Amount: Rs ${order.payableTotal} (${order.paymentMode})`,
+    '',
+    'Ordered Items / Products:',
+    itemsText,
+    '',
+    `Delivery Address: ${addressText}`,
+    ...phoneLines,
+    '',
+    `Track Live Shipping & Delivery Status: ${trackingUrl}`,
+  ].join('\n');
 }
 
 export function buildSellerLoginUrl(): string {
@@ -249,12 +426,13 @@ export function renderReceiptCanvas(
 ): HTMLCanvasElement | null {
   const receiptNo = resolveReceiptNo(order);
   const paymentNo = resolvePaymentNo(order);
+  const trackingNo = resolveTrackingNumber(order);
   const payerName = resolvePayerName(order);
   const payerPhone = (order.payerPhone && order.payerPhone.trim()) || order.customerPhone;
   const paidDate = formatReceiptDate(order.paidAt || order.createdAt, 'en');
 
   const width = 760;
-  const rowCount = 9 + (payerPhone ? 1 : 0);
+  const rowCount = 10 + (payerPhone ? 1 : 0);
   const height = 270 + rowCount * 36 + order.items.length * 32 + 160;
   const scale = 2;
 
@@ -325,6 +503,7 @@ export function renderReceiptCanvas(
   drawRow('Receipt No', receiptNo, true);
   drawRow('Payment No / UTR', paymentNo, true);
   drawRow('Order ID', `#${order.id}`);
+  drawRow('Tracking No', trackingNo, true);
   drawRow('Payment Date', paidDate);
   drawRow('Payed Name', payerName, true);
   if (payerPhone) {

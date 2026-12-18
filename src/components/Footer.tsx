@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Check, Share2 } from 'lucide-react';
 import { COPY, Language, STORE_INFO } from '../data/store';
+import { PWAInstallButton } from './PWAInstallPrompt';
 
 interface FooterProps {
   lang: Language;
@@ -87,6 +88,7 @@ export function Footer({ lang, hasSelectedProducts = false, onOpenSellerLogin }:
               {t.sellerPortalBtn}
             </button>
           )}
+          <PWAInstallButton lang={lang} />
           <button
             type="button"
             onClick={handleShare}
