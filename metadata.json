@@ -1,0 +1,6 @@
+{
+  "name": "NATURAL ORGANICS — Yercaud, Salem",
+  "description": "100% Pure Organic Produce, Hill Spices, Estate Coffee, and Wild Forest Honey from Yercaud, Salem.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
